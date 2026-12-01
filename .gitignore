@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.wrangler/
+.codegraph/
+.env*
+!.env.example
+.dev.vars*
+test-results/
+playwright-report/
+artifacts/
+apps/worker/wrangler.production.local.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+entrevagas-????-??-??.json
+entrevagas-candidaturas-*.csv
+jobs-*.json.gz

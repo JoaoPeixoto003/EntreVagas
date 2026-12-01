@@ -1,0 +1,23 @@
+{
+  "name": "entrevagas-catalog-production",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  "upload_source_maps": false,
+  "observability": { "enabled": false },
+  "d1_databases": [],
+  "durable_objects": {
+    "bindings": [{ "name": "BONS_CACHE", "class_name": "BonsCache" }]
+  },
+  "migrations": [
+    { "tag": "bons-cache-v1", "new_sqlite_classes": ["BonsCache"] }
+  ],
+  "vars": {
+    "PUBLIC_WEB_ORIGIN": "https://entrevagas.pages.dev",
+    "PUBLIC_CATALOG_CACHE": "true",
+    "PUBLIC_WEB_ONLY": "true",
+    "BONS_ENABLED": "false"
+  },
+  "triggers": { "crons": ["17 */4 * * *"] }
+}

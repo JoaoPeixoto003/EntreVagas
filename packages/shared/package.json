@@ -1,0 +1,13 @@
+{
+  "name": "@entrevagas/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./catalog-transport": "./src/catalog-transport.ts"
+  },
+  "dependencies": {
+    "zod": "^4"
+  },
+  "version": "1.0.0-rc.1"
+}

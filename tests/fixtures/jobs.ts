@@ -1,0 +1,103 @@
+import type { Job } from "@entrevagas/shared";
+
+export const alpha: Job = {
+  id: "test-alpha",
+  title: "Frontend Developer",
+  companyName: "Fixture Alpha",
+  category: "Tecnologia e IT",
+  sector: "Privado",
+  country: "PT",
+  district: "Lisboa",
+  city: "Lisboa",
+  locationLabel: "Lisboa, Portugal",
+  geographicEligibility: "CONFIRMED",
+  workModel: "Remoto",
+  employmentType: "Tempo inteiro",
+  experienceLevel: "Júnior",
+  skills: ["React", "TypeScript"],
+  salaryMin: 32000,
+  salaryMax: 40000,
+  salaryCurrency: "EUR",
+  salaryPeriod: "ano",
+  descriptionExcerpt: "Trabalho com React e TypeScript no produto de teste.",
+  publishedAt: "2026-11-29T12:00:00.000Z",
+  expiresAt: null,
+  firstSeenAt: "2026-11-30T12:00:00.000Z",
+  lastSeenAt: "2026-11-30T12:00:00.000Z",
+  lastVerifiedAt: "2026-11-30T12:00:00.000Z",
+  sourceReferences: [
+    {
+      sourceId: "fixture",
+      sourceName: "Fonte de teste",
+      externalId: "alpha",
+      url: "https://example.org/jobs/alpha",
+    },
+  ],
+  sourceUrl: "https://example.org/jobs/alpha",
+  applicationUrl: "https://example.org/jobs/alpha",
+  status: "ACTIVE",
+};
+
+export const beta: Job = {
+  ...alpha,
+  id: "test-beta",
+  title: "Analista de contabilidade",
+  companyName: "Fixture Beta",
+  category: "Finanças e contabilidade",
+  district: "Porto",
+  city: "Porto",
+  locationLabel: "Porto",
+  country: "PT",
+  geographicEligibility: "CONFIRMED",
+  workModel: "Híbrido",
+  skills: ["Contabilidade", "Excel"],
+  descriptionExcerpt: null,
+  experienceLevel: null,
+  publishedAt: "2026-11-28T12:00:00.000Z",
+  salaryMin: null,
+  salaryMax: null,
+  salaryCurrency: null,
+  salaryPeriod: null,
+  sourceReferences: [
+    {
+      sourceId: "fixture",
+      sourceName: "Fonte de teste",
+      externalId: "beta",
+      url: "https://example.org/jobs/beta",
+    },
+  ],
+  sourceUrl: "https://example.org/jobs/beta",
+  applicationUrl: "https://example.org/jobs/beta",
+};
+
+export const remote: Job = {
+  ...alpha,
+  id: "test-remote",
+  title: "Remote International Engineer",
+  country: "BG",
+  district: null,
+  city: "Sofia",
+  locationLabel: "Sofia, Portugal, Espanha",
+  geography: {
+    scope: "INTERNATIONAL_REMOTE_PT_ELIGIBLE",
+    employerCountry: "BG",
+    applicantCountries: ["PT", "ES"],
+    worldwide: false,
+    restrictions: "Portugal, Espanha",
+  },
+};
+export const temporary: Job = {
+  ...beta,
+  id: "bons-test",
+  title: "Anúncio temporário original",
+  sourceUrl: "https://www.bonsempregos.com/oferta-emprego/fixture",
+  applicationUrl: "https://www.bonsempregos.com/oferta-emprego/fixture",
+  sourceReferences: [
+    {
+      sourceId: "bonsempregos",
+      sourceName: "Bons Empregos",
+      externalId: "900110",
+      url: "https://www.bonsempregos.com/oferta-emprego/fixture",
+    },
+  ],
+};
