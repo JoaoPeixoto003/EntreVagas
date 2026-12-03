@@ -220,6 +220,7 @@ test("reapplies saved search criteria, manages variants and keeps dashboard link
   await page.getByRole("button", { name: "Guardar pesquisa" }).click();
   await dialog.getByLabel("Nome da pesquisa").fill("Frontend localizado QA");
   await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(dialog.getByLabel("Nome da pesquisa")).toBeHidden();
   await page.reload();
   await page
     .getByRole("button", { name: "Pesquisas guardadas", exact: true })
