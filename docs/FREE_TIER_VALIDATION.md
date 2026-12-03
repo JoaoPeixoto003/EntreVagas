@@ -103,12 +103,12 @@ Reservando 20% das quotas diárias, o cenário com alterações dá um teto ilus
 
 O cliente carrega uma página de cada vez. A Visão Geral usa uma página inicial. Favoritos usa o IndexedDB e consulta o detalhe individual quando aberto. O catálogo completo continua pesquisável pelo índice FTS5 de título, empresa e competências. As páginas de texto usam paginação por posição no índice, por âmbito geográfico. A ordenação na interface aplica-se às vagas carregadas. Consultas explícitas de texto e competências respondem com `private, no-store`. A cache de 30 segundos aplica-se às consultas padrão. Os filtros personalizados também respondem com `private, no-store`. A fonte temporária fica fora dessa cache.
 
-| Percurso local, 10 000 vagas sintéticas | Pedidos à API | Leituras D1 frias |
-| --- | ---: | ---: |
-| Explorar, segunda página, dois detalhes, temporárias desativadas e 25 retiradas | 6 | 960 |
-| Pesquisa por «tecnologia», segunda página, dois detalhes, temporárias desativadas e 25 retiradas | 6 | 1 295 |
-| Visão Geral antes de Explorar ou pesquisar | +2 | +309 |
-| Primeira página sem pesquisa, antes de a introduzir em Explorar | +1 | +309 |
+| Percurso local, 10 000 vagas sintéticas                                                          | Pedidos à API | Leituras D1 frias |
+| ------------------------------------------------------------------------------------------------ | ------------: | ----------------: |
+| Explorar, segunda página, dois detalhes, temporárias desativadas e 25 retiradas                  |             6 |               960 |
+| Pesquisa por «tecnologia», segunda página, dois detalhes, temporárias desativadas e 25 retiradas |             6 |             1 295 |
+| Visão Geral antes de Explorar ou pesquisar                                                       |            +2 |              +309 |
+| Primeira página sem pesquisa, antes de a introduzir em Explorar                                  |            +1 |              +309 |
 
 A pesquisa por um termo raro leu 5 linhas. A primeira página de «vaga», presente em todo o catálogo sintético, leu 390 e a segunda leu 858. O índice é percorrido pela chave do cursor. A primeira implementação materializava todas as correspondências desse termo e consumia mais de 10 mil leituras por página. A filtragem por distrito usou o índice e leu 309 linhas na primeira página. O percurso normal antes da mudança descarregava 68 páginas e lia 41 820 linhas só nas vagas.
 
