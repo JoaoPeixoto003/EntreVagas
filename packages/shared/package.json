@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./catalog-transport": "./src/catalog-transport.ts"
+    "./catalog-transport": "./src/catalog-transport.ts",
+    "./catalog-query": "./src/catalog-query.ts"
   },
   "dependencies": {
     "zod": "^4"

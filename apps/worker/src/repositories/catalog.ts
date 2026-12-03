@@ -1,3 +1,5 @@
+import type { CatalogFilters } from "@entrevagas/shared/catalog-query";
+import { catalogQuery } from "./catalog-query";
 import type {
   CatalogStats,
   Counts,
@@ -23,10 +25,13 @@ type CatalogRow = {
   last_verified_at: string;
   refs: string;
   expired: number;
+  position?: number;
+  public_id?: string;
 };
 export type Cursor = {
   at: string;
   id: string;
+  position?: number;
   scope?: "PORTUGAL_DOMESTIC" | "INTERNATIONAL_REMOTE_PT_ELIGIBLE";
 };
 type Known = {
@@ -277,7 +282,8 @@ export async function persistVerification(
     await db.batch([...statements, db.prepare(publishCatalogStatisticsSql)]);
 }
 
-const projection = `j.*, (
+const projection = `j.id, j.sort_at, j.geo_scope, j.content,
+  j.first_seen_at, j.last_seen_at, j.last_verified_at, (
   SELECT json_group_array(json_object('sourceId', source_id, 'sourceName', name, 'externalId', external_id, 'url', url))
   FROM job_sources WHERE job_id = j.id
 ) AS refs`;
@@ -292,10 +298,15 @@ const preferred = `(j.id NOT GLOB 'remoteok--*' OR NOT EXISTS (
 ))`;
 const active = `(EXISTS (SELECT 1 FROM job_sources WHERE job_id = j.id AND status = 'ACTIVE') AND ${preferred})`;
 
-function toJob(row: CatalogRow): Job {
+function toJob(row: CatalogRow, inIndex = false): Job {
+  const content = JSON.parse(row.content) as JobContent;
   return {
-    ...(JSON.parse(row.content) as JobContent),
-    id: row.id,
+    ...content,
+    ...(inIndex && {
+      detailAvailable: !!content.descriptionExcerpt,
+      descriptionExcerpt: null,
+    }),
+    id: row.public_id ?? row.id,
     sourceReferences: JSON.parse(row.refs) as JobReference[],
     firstSeenAt: row.first_seen_at,
     lastSeenAt: row.last_seen_at,
@@ -304,38 +315,70 @@ function toJob(row: CatalogRow): Job {
   };
 }
 
+type PublicationScope = { sources: string[]; itjobsCutoff: string | null };
+
+function eligiblePublication(scope?: PublicationScope) {
+  return scope
+    ? {
+        sql: `AND EXISTS (
+      SELECT 1 FROM job_sources ref WHERE ref.job_id=j.id AND ref.status='ACTIVE'
+      AND ref.source_id IN (SELECT value FROM json_each(?))
+      AND ref.url=json_extract(j.content,'$.sourceUrl')
+      AND (ref.source_id<>'itjobs' OR j.first_seen_at>?)
+    )`,
+        params: [JSON.stringify(scope.sources), scope.itjobsCutoff ?? ""],
+      }
+    : { sql: "", params: [] };
+}
+
 export async function getJobs(
   db: D1Database,
   limit: number,
   cursor: Cursor | null,
   now: string,
   discovery: "domestic" | "index" = "domestic",
+  filters: CatalogFilters = {},
+  q?: string,
+  skill?: string,
+  publication?: PublicationScope,
 ) {
   const inIndex = discovery === "index";
   const domestic = "PORTUGAL_DOMESTIC";
   const international = "INTERNATIONAL_REMOTE_PT_ELIGIBLE";
-  const scopes = !inIndex
-    ? [domestic]
-    : cursor?.scope === international
-      ? [international]
-      : [domestic, international];
+  const query = catalogQuery(filters, now, q, skill);
+  const allowed = eligiblePublication(publication);
+  const scopes =
+    !inIndex || filters.domestic
+      ? [domestic]
+      : cursor?.scope === international
+        ? [international]
+        : [domestic, international];
   const results: CatalogRow[] = [];
   for (const scope of scopes) {
     const after =
       cursor && (!cursor.scope || cursor.scope === scope) ? cursor : null;
+    const { match } = query;
+    const searchPosition = match && after?.position;
     const { results: rows } = await db
       .prepare(
         `
-      SELECT ${projection}, 0 AS expired FROM jobs j
-      WHERE j.geo_scope = ? AND (j.expires_at IS NULL OR j.expires_at > ?) AND ${active}
-      ${after ? "AND j.sort_at <= ? AND (j.sort_at, j.id) < (?, ?)" : ""}
-      ORDER BY j.sort_at DESC, j.id DESC LIMIT ?
+      SELECT ${projection}, 0 AS expired ${publication ? ", (SELECT public_id FROM catalog_public_ids WHERE job_id=j.id) AS public_id" : ""} ${match ? ", catalog_search.rowid AS position" : ""}
+      FROM ${match ? "catalog_search CROSS JOIN jobs j ON j.rowid=catalog_search.rowid" : "jobs j"}
+      WHERE ${match ? "catalog_search MATCH ? AND" : ""}
+        j.geo_scope = ? AND (j.expires_at IS NULL OR j.expires_at > ?) AND ${active} ${allowed.sql} ${query.conditions}
+      ${searchPosition ? "AND catalog_search.rowid < ?" : ""}
+      ${after && !match ? "AND j.sort_at <= ? AND (j.sort_at, j.id) < (?, ?)" : ""}
+      ORDER BY ${match ? "catalog_search.rowid DESC" : "j.sort_at DESC, j.id DESC"} LIMIT ?
     `,
       )
       .bind(
+        ...(match ? [match] : []),
         scope,
         now,
-        ...(after ? [after.at, after.at, after.id] : []),
+        ...allowed.params,
+        ...query.values,
+        ...(searchPosition ? [searchPosition] : []),
+        ...(after && !match ? [after.at, after.at, after.id] : []),
         limit + 1 - results.length,
       )
       .all<CatalogRow>();
@@ -345,21 +388,13 @@ export async function getJobs(
   const page = results.slice(0, limit);
   const last = page.at(-1);
   return {
-    jobs: page.map((row) => {
-      const job = toJob(row);
-      return inIndex
-        ? {
-            ...job,
-            detailAvailable: !!job.descriptionExcerpt,
-            descriptionExcerpt: null,
-          }
-        : job;
-    }),
+    jobs: page.map((row) => toJob(row, inIndex)),
     next:
       last && results.length > limit
         ? {
             at: last.sort_at,
             id: last.id,
+            ...(last.position !== undefined && { position: last.position }),
             scope:
               last.geo_scope === "INTERNATIONAL_REMOTE_PT_ELIGIBLE"
                 ? ("INTERNATIONAL_REMOTE_PT_ELIGIBLE" as const)
@@ -369,15 +404,26 @@ export async function getJobs(
   };
 }
 
-export async function getJob(db: D1Database, id: string, now: string) {
+export async function getJob(
+  db: D1Database,
+  id: string,
+  now: string,
+  publication?: PublicationScope,
+) {
+  const allowed = eligiblePublication(publication);
+  const target =
+    publication && id.startsWith("vaga-")
+      ? "(SELECT job_id FROM catalog_public_ids WHERE public_id=?)"
+      : "?";
   const row = await db
     .prepare(
       `
     SELECT ${projection}, ((j.expires_at IS NOT NULL AND j.expires_at <= ?) OR NOT ${active}) AS expired
-    FROM jobs j WHERE j.id = ?
+      ${publication ? ", (SELECT public_id FROM catalog_public_ids WHERE job_id=j.id) AS public_id" : ""}
+    FROM jobs j WHERE j.id = ${target} ${allowed.sql}
   `,
     )
-    .bind(now, id)
+    .bind(now, id, ...allowed.params)
     .first<CatalogRow>();
   return row ? toJob(row) : null;
 }
@@ -439,20 +485,6 @@ export async function getCatalogCounts(
     districts: JSON.parse(data.districts),
     categories: JSON.parse(data.categories),
   };
-}
-
-export async function countBySource(db: D1Database, now: string) {
-  const { results } = await db
-    .prepare(
-      `
-    SELECT s.source_id, count(DISTINCT s.job_id) AS active FROM job_sources s
-    JOIN jobs j ON s.job_id=j.id WHERE s.status='ACTIVE' AND ${discoverable}
-    AND (j.expires_at IS NULL OR j.expires_at > ?) AND ${preferred} GROUP BY s.source_id
-  `,
-    )
-    .bind(now)
-    .all<{ source_id: string; active: number }>();
-  return new Map(results.map((row) => [row.source_id, row.active]));
 }
 
 // The first catalog page includes a small public closure window. The browser can

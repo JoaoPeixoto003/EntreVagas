@@ -15,7 +15,7 @@ import {
 } from "../apps/worker/src/repositories/catalog";
 import { alpha, beta, remote } from "../tests/fixtures/jobs";
 
-const sizes = [10_000, 15_000, 50_000];
+const sizes = [1_500, 10_000, 15_000, 50_000];
 const samples = 100;
 const now = "2026-12-01T12:00:00.000Z";
 const locations = [

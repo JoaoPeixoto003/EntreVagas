@@ -73,11 +73,19 @@ test("redacts an open advert after a removal refresh and preserves its favorite"
     .getByRole("navigation", { name: "Navegação principal" })
     .getByRole("link", { name: "Explorar" })
     .click();
-  await page.getByRole("button", { name: alpha.title, exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+  const row = page
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("button", { name: alpha.title, exact: true }),
+    });
+  await row.getByRole("button", { name: "Guardar nos favoritos" }).click();
   await expect(
-    dialog.getByRole("button", { name: "Guardada", exact: true }),
+    row.getByRole("button", { name: "Remover dos favoritos" }),
+  ).toBeVisible();
+  await row.getByRole("button", { name: alpha.title, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: alpha.title }),
   ).toBeVisible();
   ids = [alpha.id];
   await page.evaluate(() =>

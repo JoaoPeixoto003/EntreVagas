@@ -1,28 +1,27 @@
 // Cola na consola do preview autenticado só durante uma janela autorizada.
-// Cada execução mede uma rota. Copia apenas o JSON impresso.
-await (async function benchmarkWorker(
+// A execução mede cinco rotas, até 60 pedidos. Copia apenas o JSON impresso.
+async function benchmarkWorker(
   route = "compact-first",
-  repetitions = 100,
+  repetitions = 12,
   cursor = null,
 ) {
   const { location, performance, setTimeout } = globalThis;
   if (location.origin !== "https://controlled.entrevagas-rc1-control.pages.dev")
     throw Error("Abre o alias protegido do piloto.");
   const paths = {
-    health: "/api/health",
-    "compact-first": "/api/jobs?view=compact&limit=200",
+    "compact-first": "/api/jobs?view=compact&limit=75",
+    "compact-legacy": "/api/jobs?view=compact&limit=200",
     "compact-next":
-      "/api/jobs?view=compact&limit=500&cursor=" +
+      "/api/jobs?view=compact&limit=150&cursor=" +
       encodeURIComponent(cursor ?? ""),
-    "index-first": "/api/jobs?view=index&limit=500",
-    detail: "/api/jobs/benchmark--1",
     catalog: "/api/catalog",
+    sources: "/api/sources",
   };
   if (
     !Object.hasOwn(paths, route) ||
     !Number.isInteger(repetitions) ||
     repetitions < 1 ||
-    repetitions > (route === "catalog" ? 5 : 100) ||
+    repetitions > 12 ||
     (route === "compact-next" && !cursor)
   )
     throw Error("Rota, amostra ou cursor inválidos.");
@@ -51,17 +50,33 @@ await (async function benchmarkWorker(
       const synthetic = (job) =>
         job.sourceUrl?.startsWith("https://example.invalid/") &&
         (job.id?.startsWith("benchmark--") || job.id === "okemprego--ensaio2");
+      const expected = {
+        "compact-first": 75,
+        "compact-next": 150,
+        "compact-legacy": 200,
+      }[route];
       if (
-        ((route.startsWith("compact") || route === "index-first") &&
-          (!Array.isArray(data.jobs) ||
-            data.jobs.length !== (route === "compact-first" ? 200 : 500) ||
-            !data.jobs.every(synthetic))) ||
-        (route === "detail" && (data.id !== "benchmark--1" || !synthetic(data)))
+        expected !== undefined &&
+        (!Array.isArray(data.jobs) ||
+          data.jobs.length !== expected ||
+          !data.jobs.every(synthetic))
+      ) {
+        reason = { status: response.status, catalog: "unexpected" };
+        break;
+      }
+      if (
+        (route === "catalog" &&
+          !(data.active >= 1500 && data.active <= 1502)) ||
+        (route === "sources" && !Array.isArray(data.sources))
       ) {
         reason = { status: response.status, catalog: "unexpected" };
         break;
       }
       nextCursor = data.nextCursor ?? null;
+      if (route === "compact-first" && !nextCursor) {
+        reason = { status: response.status, catalog: "missing_cursor" };
+        break;
+      }
       elapsedMs.push(performance.now() - start);
     } catch {
       reason = { transport: "request_failed" };
@@ -72,20 +87,35 @@ await (async function benchmarkWorker(
   const elapsed = elapsedMs.sort((a, b) => a - b);
   const at = (p) =>
     Math.round(elapsed[Math.ceil(elapsed.length * p) - 1] * 1000) / 1000;
-  console.log(
-    JSON.stringify({
-      route,
-      startedAt,
-      endedAt: new Date().toISOString(),
-      successes: elapsed.length,
-      ...(elapsed.length && {
-        p50: at(0.5),
-        p95: at(0.95),
-        p99: at(0.99),
-        max: at(1),
-      }),
-      reason,
-      nextCursor,
+  return {
+    route,
+    startedAt,
+    endedAt: new Date().toISOString(),
+    successes: elapsed.length,
+    ...(elapsed.length && {
+      p50: at(0.5),
+      p95: at(0.95),
+      p99: at(0.99),
+      max: at(1),
     }),
-  );
-})();
+    reason,
+    nextCursor,
+  };
+}
+
+const results = [];
+let cursor = null;
+for (const route of [
+  "catalog",
+  "compact-first",
+  "sources",
+  "compact-next",
+  "compact-legacy",
+]) {
+  const { nextCursor, ...phase } = await benchmarkWorker(route, 12, cursor);
+  results.push(phase);
+  if (phase.reason) break;
+  if (route === "compact-first") cursor = nextCursor;
+  await new Promise((resolve) => globalThis.setTimeout(resolve, 2400));
+}
+console.log(JSON.stringify(results));

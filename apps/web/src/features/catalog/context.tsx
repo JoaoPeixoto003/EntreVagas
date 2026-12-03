@@ -27,9 +27,10 @@ type Catalog = {
   more: boolean;
   temporaryFailed: boolean;
   temporaryPending: boolean;
+  refineRequired: boolean;
   loadMore: () => void;
 };
-const CatalogContext = createContext<Catalog | undefined>(undefined);
+export const CatalogContext = createContext<Catalog | undefined>(undefined);
 
 export function useCatalog() {
   const value = useContext(CatalogContext);
@@ -37,13 +38,19 @@ export function useCatalog() {
   return value;
 }
 
-function useTemporary() {
+function useTemporary(enabled: boolean) {
   const [state, setState] = useState<{
     jobs: Job[];
     failed: boolean;
     pending: boolean;
   }>({ jobs: [], failed: false, pending: true });
   useEffect(() => {
+    if (!enabled) {
+      queueMicrotask(() =>
+        setState({ jobs: [], failed: false, pending: true }),
+      );
+      return;
+    }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let wallDeadline = 0;
@@ -142,17 +149,33 @@ function useTemporary() {
       window.removeEventListener("pageshow", resume);
       window.removeEventListener("focus", resume);
     };
-  }, []);
+  }, [enabled]);
   return state;
 }
 
-export function CatalogProvider({ children }: { children: ReactNode }) {
+export function useCatalogSession(
+  search = "",
+  enabled = true,
+  temporaryEnabled = enabled,
+) {
   const removed = useRemovedJobs();
-  const [durable, setDurable] = useState<Job[]>([]);
-  const temporary = useTemporary();
+  const [page, setPage] = useState<{
+    search: string;
+    jobs: Job[];
+    closedIds: Set<string>;
+    loaded: boolean;
+    busy: boolean;
+    failed: boolean;
+    more: boolean;
+    temporaryUnavailable: boolean;
+    refineRequired: boolean;
+  }>();
+  const current = enabled && page?.search === search ? page : undefined;
+  const durable = current?.jobs;
+  const temporary = useTemporary(temporaryEnabled);
   const allJobs = useMemo(
-    () => [...durable, ...temporary.jobs],
-    [durable, temporary.jobs],
+    () => [...(durable ?? []), ...(temporaryEnabled ? temporary.jobs : [])],
+    [durable, temporary.jobs, temporaryEnabled],
   );
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
@@ -184,75 +207,118 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         (!temporaryUntil || Date.parse(temporaryUntil) > clock),
     );
   }, [allJobs, clock, removed]);
-  const [closedIds, setClosedIds] = useState<Set<string>>(() => new Set());
-  const [loaded, setLoaded] = useState(false);
-  const [busy, setBusy] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [more, setMore] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const cursor = useRef<string | null>(null);
-  const loadedJobs = useRef(new Map<string, Job>());
   const byId = useMemo(() => new Map(jobs.map((job) => [job.id, job])), [jobs]);
+  const loadMore = useRef<() => void>(undefined);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
-    async function load() {
-      setBusy(true);
-      setFailed(false);
-      try {
-        const seen = new Set<string>();
-        do {
-          const page = await getCatalogPage(cursor.current, controller.signal);
-          if (controller.signal.aborted) return;
-          if (
-            page.nextCursor &&
-            (page.nextCursor === cursor.current || seen.has(page.nextCursor))
-          )
-            throw new Error("Cursor repetido");
-          if (!cursor.current) setClosedIds(new Set(page.recentlyClosedIds));
-          const isFirst = cursor.current === null;
-          cursor.current = page.nextCursor;
-          if (page.nextCursor) seen.add(page.nextCursor);
-          if (isFirst) loadedJobs.current.clear();
-          for (const job of page.jobs) loadedJobs.current.set(job.id, job);
-          if (isFirst || !page.nextCursor || seen.size % 3 === 0)
-            setDurable([...loadedJobs.current.values()]);
-          setLoaded(true);
-          setMore(!!page.nextCursor);
-        } while (cursor.current);
-      } catch {
-        if (!controller.signal.aborted) {
-          if (loadedJobs.current.size)
-            setDurable([...loadedJobs.current.values()]);
-          setFailed(true);
-        }
-      } finally {
-        if (!controller.signal.aborted) setBusy(false);
-      }
-    }
-    queueMicrotask(() => {
-      if (!controller.signal.aborted) void load();
-    });
-    return () => controller.abort();
-  }, [attempt]);
-
-  return (
-    <CatalogContext.Provider
-      value={{
-        jobs,
-        byId,
+    const seen = new Set<string>();
+    const loadedJobs = new Map<string, Job>();
+    const closedIds = new Set<string>();
+    let cursor: string | null = null;
+    let loaded = false;
+    let running = false;
+    let temporaryUnavailable = false;
+    let refineRequired = false;
+    let expiryTimer: ReturnType<typeof setTimeout>;
+    const publish = (busy: boolean, failed: boolean) =>
+      setPage({
+        search,
+        jobs: [...loadedJobs.values()],
         closedIds,
         loaded,
         busy,
-        more,
         failed,
-        temporaryFailed: temporary.failed,
-        temporaryPending: temporary.pending,
-        loadMore: () => {
-          if (!busy) setAttempt((value) => value + 1);
-        },
-      }}
-    >
+        more: !!cursor,
+        temporaryUnavailable,
+        refineRequired,
+      });
+
+    function scheduleExpiry() {
+      clearTimeout(expiryTimer);
+      const now = Date.now();
+      let next = Infinity;
+      let removed = false;
+      for (const [id, job] of loadedJobs) {
+        if (!job.temporaryUntil) continue;
+        const expires = Date.parse(job.temporaryUntil);
+        if (expires <= now) {
+          loadedJobs.delete(id);
+          removed = true;
+        } else next = Math.min(next, expires);
+      }
+      if (removed)
+        setPage((previous) =>
+          previous?.search === search
+            ? { ...previous, jobs: [...loadedJobs.values()] }
+            : previous,
+        );
+      if (Number.isFinite(next))
+        expiryTimer = setTimeout(scheduleExpiry, next - now);
+    }
+
+    async function load() {
+      if (running || controller.signal.aborted || (loaded && !cursor)) return;
+      running = true;
+      publish(true, false);
+      try {
+        const response = await getCatalogPage(
+          cursor,
+          controller.signal,
+          search,
+        );
+        if (controller.signal.aborted) return;
+        if (response.nextCursor && seen.has(response.nextCursor))
+          throw new Error("Cursor repetido");
+        if (!loaded)
+          for (const id of response.recentlyClosedIds) closedIds.add(id);
+        cursor = response.nextCursor;
+        temporaryUnavailable = !!response.temporaryUnavailable;
+        refineRequired = !!response.refineRequired;
+        if (cursor) seen.add(cursor);
+        for (const job of response.jobs) loadedJobs.set(job.id, job);
+        scheduleExpiry();
+        loaded = true;
+        publish(false, false);
+      } catch {
+        if (!controller.signal.aborted) publish(false, true);
+      } finally {
+        running = false;
+      }
+    }
+
+    document.addEventListener("visibilitychange", scheduleExpiry);
+    loadMore.current = () => void load();
+    queueMicrotask(() => void load());
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", scheduleExpiry);
+      clearTimeout(expiryTimer);
+      loadMore.current = undefined;
+    };
+  }, [search, enabled]);
+
+  return {
+    jobs,
+    byId,
+    closedIds: current?.closedIds ?? new Set<string>(),
+    loaded: current?.loaded ?? !enabled,
+    busy: current?.busy ?? enabled,
+    failed: current?.failed ?? false,
+    more: current?.more ?? false,
+    refineRequired: current?.refineRequired ?? false,
+    temporaryFailed:
+      !!current?.temporaryUnavailable || (temporaryEnabled && temporary.failed),
+    temporaryPending: temporaryEnabled && temporary.pending,
+    loadMore: () => loadMore.current?.(),
+  };
+}
+
+export function CatalogProvider({ children }: { children: ReactNode }) {
+  const catalog = useCatalogSession();
+  return (
+    <CatalogContext.Provider value={catalog}>
       {children}
     </CatalogContext.Provider>
   );

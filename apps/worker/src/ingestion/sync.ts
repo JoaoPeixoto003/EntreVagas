@@ -5,8 +5,8 @@ import {
   persistPage,
   persistVerification,
   verificationIds,
-  countBySource,
 } from "../repositories/catalog";
+import { readSourceCounts } from "../repositories/catalog-statistics";
 import { SourceError } from "../sources/http";
 import type { JobSourceAdapter } from "../sources/contracts";
 import { jobicy } from "../sources/adapters/jobicy";
@@ -37,7 +37,7 @@ export async function getSources(
     db
       .prepare("SELECT * FROM source_sync_state")
       .all<SyncState & { source_id: string }>(),
-    countBySource(db, new Date().toISOString()),
+    readSourceCounts(db, new Date().toISOString()),
   ]);
   const bySource = new Map(results.map((row) => [row.source_id, row]));
   return sourceRegistry.map((metadata) => {

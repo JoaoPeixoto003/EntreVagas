@@ -264,11 +264,14 @@ export function Privacy() {
         <p>
           O IndexedDB guarda o perfil, as preferências, as pesquisas guardadas,
           os favoritos, as candidaturas, as entrevistas, as notas e o histórico.
-          A pesquisa e as recomendações funcionam no navegador. O armazenamento
-          local guarda o tema e o modo de descoberta quando os escolhes. O
-          EntreVagas usa este armazenamento para prestar as funções que pedes e
-          manter as tuas escolhas. O projeto não instala ferramentas de análise
-          de utilização ou publicidade.
+          O servidor processa os termos e os filtros de catálogo que introduzes
+          em Explorar. Os termos livres, as competências pesquisadas e os
+          filtros personalizados ficam fora da cache partilhada. O cálculo das
+          recomendações permanece no navegador. O armazenamento local guarda o
+          tema e o modo de descoberta quando os escolhes. O EntreVagas usa este
+          armazenamento para prestar as funções que pedes e manter as tuas
+          escolhas. O projeto não instala ferramentas de análise de utilização
+          ou publicidade.
         </p>
         <p>
           O espaço de trabalho fica no dispositivo até o eliminares nas{" "}
@@ -285,12 +288,13 @@ export function Privacy() {
         <h2>Alojamento e contacto</h2>
         <p>
           A Cloudflare pode tratar dados técnicos de ligação, incluindo endereço
-          IP, data do pedido e caminho público, para servir a aplicação,
-          proteger o serviço e diagnosticar falhas. O catálogo é consultado
-          através de referências públicas. A abertura de alguns detalhes pede à
-          API o identificador do anúncio. O perfil, os filtros pessoais, as
-          notas e o histórico permanecem no teu dispositivo. O projeto recebe e
-          guarda mensagens numa conta pessoal Gmail. A Google trata esses dados
+          IP, data do pedido e URL solicitado, com os parâmetros de pesquisa e
+          filtros entregues à API. Estes dados servem para entregar a aplicação,
+          proteger o serviço e diagnosticar falhas. A abertura de alguns
+          detalhes pede à API o identificador do anúncio. O perfil, os filtros
+          pessoais, as notas e o histórico permanecem no teu dispositivo. O
+          Email Routing da Cloudflare encaminha as mensagens para a caixa
+          pessoal Gmail usada pelo EntreVagas. A Google trata esses dados
           segundo os termos e a política de privacidade do serviço de consumo.
           Evita enviar currículos, palavras-passe ou documentos de identificação
           por este canal.

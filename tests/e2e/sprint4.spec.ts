@@ -96,7 +96,7 @@ for (const width of [1920, 1440, 1280, 1024, 768, 390, 360, 320]) {
   });
 }
 
-test("searches from the landing page before onboarding and keeps the query local", async ({
+test("searches from the landing page before onboarding and sends only the explicit query", async ({
   page,
 }) => {
   const requests: string[] = [];
@@ -125,7 +125,10 @@ test("searches from the landing page before onboarding and keeps the query local
     page.getByRole("heading", { name: "1 vaga", exact: true }),
   ).toBeVisible();
   expect(requests.length).toBeGreaterThan(0);
-  expect(requests.every((url) => !url.includes("Frontend"))).toBe(true);
+  const jobsRequest = requests.find(
+    (url) => new URL(url).pathname === "/api/jobs",
+  );
+  expect(new URL(jobsRequest!).searchParams.get("q")).toBe("Frontend");
   await page.getByRole("button", { name: alpha.title, exact: true }).click();
   await expect(
     modal(page).getByRole("link", { name: "Consultar anúncio original" }),
@@ -140,15 +143,17 @@ test("searches from the landing page before onboarding and keeps the query local
   await expect(page).toHaveURL(/\/inicio$/);
 });
 
-test("groups four-digit counts and expands the explanation for partial results", async ({
+test("counts loaded results and expands the explanation for partial results", async ({
   page,
 }) => {
-  const jobs = Array.from({ length: 1_653 }, (_, index) => ({
+  const cursors: (string | null)[] = [];
+  const jobs = Array.from({ length: 225 }, (_, index) => ({
     ...alpha,
     id: `test-count-${index}`,
   }));
   await page.route("**/api/jobs?**", (route) => {
     const params = new URL(route.request().url()).searchParams;
+    cursors.push(params.get("cursor"));
     const offset = Number(params.get("cursor"));
     const next = offset + Number(params.get("limit"));
     return route.fulfill({
@@ -163,8 +168,17 @@ test("groups four-digit counts and expands the explanation for partial results",
   );
   await page.goto("/explorar");
   await expect(
-    page.getByRole("heading", { name: "1 653 vagas na parte disponível" }),
+    page.getByRole("heading", { name: "75 vagas na parte disponível" }),
   ).toBeVisible();
+  const showMore = page.getByRole("button", { name: "Mostrar mais vagas" });
+  await showMore.click();
+  await showMore.click();
+  expect(cursors).toEqual([null]);
+  await page.getByRole("button", { name: "Carregar mais" }).click();
+  await expect(
+    page.getByRole("heading", { name: "225 vagas na parte disponível" }),
+  ).toBeVisible();
+  expect(cursors).toEqual([null, "75"]);
   await expect(page.getByText("Bons Empregos indisponível.")).toBeHidden();
   await page.locator(".partial-catalog summary").press("Enter");
   await expect(page.getByText("Bons Empregos indisponível.")).toBeVisible();

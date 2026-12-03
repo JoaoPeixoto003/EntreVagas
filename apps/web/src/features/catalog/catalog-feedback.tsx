@@ -14,9 +14,12 @@ export function PartialCatalog({ includeTemporary = true } = {}) {
         <p>
           {failed
             ? "Faltam vagas por carregar."
-            : "O catálogo ainda está a carregar."}
+            : busy
+              ? "A carregar vagas…"
+              : "Mais vagas disponíveis para carregar."}
         </p>
       )}
+      {more && <p>A ordenação aplica-se às vagas carregadas.</p>}
       {includeTemporary && (temporaryFailed || temporaryPending) && (
         <p>
           {temporaryFailed
@@ -28,7 +31,7 @@ export function PartialCatalog({ includeTemporary = true } = {}) {
   );
 }
 
-export function CatalogFeedback({ showLoading = false } = {}) {
+export function CatalogFeedback({ showLoading = false, showMore = true } = {}) {
   const catalog = useCatalog();
   if (catalog.failed)
     return (
@@ -50,13 +53,19 @@ export function CatalogFeedback({ showLoading = false } = {}) {
         A carregar vagas…
       </p>
     );
-  if (!catalog.busy && catalog.more)
+  if (showMore && !catalog.busy && catalog.more)
     return (
       <div className="catalog-feedback">
         <Button variant="outline" size="small" onClick={catalog.loadMore}>
           Carregar mais
         </Button>
       </div>
+    );
+  if (catalog.refineRequired)
+    return (
+      <p className="collection-caption">
+        Refina a pesquisa para ver outras vagas.
+      </p>
     );
   return null;
 }

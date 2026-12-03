@@ -53,8 +53,6 @@ function JobRow({
   const international =
     job && geographicScope(job) === "INTERNATIONAL_REMOTE_PT_ELIGIBLE";
   const catalog = useCatalog();
-  const unavailable =
-    !job && catalog.loaded && !catalog.more && !catalog.failed && !catalog.busy;
   return (
     <li className="job-row">
       <CompanyMark name={snapshot.companyName} />
@@ -123,9 +121,7 @@ function JobRow({
           <span className="status-label status-neutral">
             {catalog.closedIds.has(snapshot.id)
               ? "Expirada"
-              : unavailable
-                ? "Indisponível"
-                : "Fora da lista carregada"}
+              : "Referência guardada"}
           </span>
         )}
         {actions.status === "DISCARDED" && (

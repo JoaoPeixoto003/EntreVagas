@@ -58,7 +58,12 @@ export function comparableSalary(job: Job) {
     : null;
 }
 
-type SearchRow = { job?: Job; snapshot: WorkspaceSnapshot; match?: Match };
+type SearchRow = {
+  job?: Job;
+  snapshot: WorkspaceSnapshot;
+  match?: Match;
+  publicTextMatched?: boolean;
+};
 const searchText = new WeakMap<
   object,
   { title: string; skills: Set<string> }
@@ -103,6 +108,7 @@ export function filterJobs<T extends SearchRow>(
       return false;
     if (
       terms.length &&
+      !row.publicTextMatched &&
       !terms.every((term) => searchable(row).title.includes(term))
     )
       return false;

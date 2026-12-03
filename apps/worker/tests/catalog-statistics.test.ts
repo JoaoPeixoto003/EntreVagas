@@ -1,4 +1,8 @@
 import { env } from "cloudflare:workers";
+import {
+  createExecutionContext,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { expect, it } from "vitest";
 import { jobContent, type Job } from "@entrevagas/shared";
 import {
@@ -9,6 +13,7 @@ import {
 import {
   publishCatalogStatisticsSql,
   readCatalogStatistics,
+  readSourceCounts,
 } from "../src/repositories/catalog-statistics";
 import { api } from "../src/routes/api";
 
@@ -78,6 +83,12 @@ it("publishes durable counts with one row read and keeps verification and withdr
     "SELECT summary FROM catalog_statistics WHERE singleton=1 AND dirty=0",
   ).all();
   expect(compare.meta.rows_read).toBe(1);
+  expect(await readSourceCounts(env.DB, now)).toEqual(
+    new Map([
+      ["jobicy", 1],
+      ["okemprego", 1],
+    ]),
+  );
 
   await persistVerification(
     env.DB,
@@ -87,6 +98,9 @@ it("publishes durable counts with one row read and keeps verification and withdr
     now,
   );
   expect((await readCatalogStatistics(env.DB, now)).active).toBe(1);
+  expect(await readSourceCounts(env.DB, now)).toEqual(
+    new Map([["okemprego", 1]]),
+  );
 
   const remove = env.DB.prepare(
     "INSERT INTO catalog_removals VALUES (?,?)",
@@ -100,12 +114,16 @@ it("publishes durable counts with one row read and keeps verification and withdr
     ]),
   ).rejects.toThrow();
   expect((await readCatalogStatistics(env.DB, now)).active).toBe(1);
+  expect(await readSourceCounts(env.DB, now)).toEqual(
+    new Map([["okemprego", 1]]),
+  );
   await env.DB.batch([remove, env.DB.prepare(publishCatalogStatisticsSql)]);
   const response = await api.request(
     "/api/catalog",
     {},
     { DB: env.DB, BONS_ENABLED: "false" },
   );
+  expect(await readSourceCounts(env.DB, now)).toEqual(new Map());
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(await response.json()).toMatchObject({
     active: 0,
@@ -152,6 +170,11 @@ it("corrects expiries, Remote OK replacements and temporary company overlap with
     international: 0,
     companies: 2,
   });
+  expect(await readSourceCounts(env.DB, now)).toEqual(new Map([["jobicy", 2]]));
+  expect(await readSourceCounts(env.DB, after)).toEqual(
+    new Map([["remoteok", 1]]),
+  );
+  expect(await readSourceCounts(env.DB, now)).toEqual(new Map([["jobicy", 2]]));
   const temp = (companyName: string): Job => {
     const { content, reference } = listing(
       "transient",
@@ -200,4 +223,90 @@ it("corrects expiries, Remote OK replacements and temporary company overlap with
       "SELECT count(*) AS total FROM catalog_statistics_companies WHERE company='empresa temp'",
     ).first("total"),
   ).toBe(0);
+});
+
+it("counts each active source once per job and publishes reference changes without rewriting unchanged memberships", async () => {
+  const now = new Date().toISOString();
+  const original = listing("one", "fixture-primary", "Vaga", "Empresa", now);
+  await save(original, now);
+  const sameLink = {
+    ...original,
+    reference: { ...original.reference, externalId: "alias" },
+  };
+  await save(sameLink, now);
+  await save(
+    {
+      ...original,
+      reference: { ...original.reference, sourceId: "fixture-secondary" },
+    },
+    now,
+  );
+  expect((await readSourceCounts(env.DB, now)).get("fixture-primary")).toBe(1);
+  expect((await readSourceCounts(env.DB, now)).get("fixture-secondary")).toBe(
+    1,
+  );
+  const noChanges = await env.DB.prepare(publishCatalogStatisticsSql).run();
+  expect(noChanges.meta.rows_written).toBe(0);
+  await persistVerification(
+    env.DB,
+    "fixture-primary",
+    ["one"],
+    new Map([["one", "closed"]]),
+    now,
+  );
+  expect((await readSourceCounts(env.DB, now)).get("fixture-primary")).toBe(1);
+  expect((await readSourceCounts(env.DB, now)).get("fixture-secondary")).toBe(
+    1,
+  );
+  await persistVerification(
+    env.DB,
+    "fixture-primary",
+    ["alias"],
+    new Map([["alias", "closed"]]),
+    now,
+  );
+  expect(
+    (await readSourceCounts(env.DB, now)).get("fixture-primary"),
+  ).toBeUndefined();
+  expect((await readSourceCounts(env.DB, now)).get("fixture-secondary")).toBe(
+    1,
+  );
+});
+
+it("serves a cached compact page with security headers and without another D1 read", async () => {
+  const url =
+    "https://catalog-cache.example.invalid/api/jobs?view=compact&limit=75";
+  const config = {
+    DB: env.DB,
+    PUBLIC_CATALOG_CACHE: "true",
+    BONS_ENABLED: "false",
+    PUBLIC_WEB_ORIGIN: "https://app.example.invalid",
+    PUBLIC_WEB_ONLY: "true",
+  } as const;
+  const request = () =>
+    new Request(url, { headers: { Origin: config.PUBLIC_WEB_ORIGIN } });
+  const ctx = createExecutionContext();
+  const first = await api.fetch(request(), config, ctx);
+  expect(first.status).toBe(200);
+  const payload = await first.json();
+  await waitOnExecutionContext(ctx);
+
+  const cached = await api.fetch(
+    request(),
+    {
+      ...config,
+      get DB(): D1Database {
+        throw new Error("Cache hit must not read D1");
+      },
+    },
+    createExecutionContext(),
+  );
+  expect(cached.status).toBe(200);
+  expect(cached.headers.get("Cache-Control")).toBe("public, max-age=30");
+  expect(cached.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(cached.headers.get("Access-Control-Allow-Origin")).toBe(
+    config.PUBLIC_WEB_ORIGIN,
+  );
+  expect(cached.headers.get("Vary")).toContain("Origin");
+  expect(await cached.json()).toEqual(payload);
 });

@@ -6,7 +6,7 @@ Procedimento de **produção pública** preparado em 1 de dezembro de 2026. Para
 | -------------------------- | ------------------------------------------------------------------------- |
 | Repositório GitHub público | EntreVagas, na conta do proprietário                                      |
 | Cloudflare Pages           | entrevagas, endereço esperado https://entrevagas.app                      |
-| Worker                     | entrevagas-catalog-production, sob o subdomínio workers.dev real da conta |
+| Worker                     | entrevagas-catalog-production, privado por service binding Pages |
 | D1                         | entrevagas-catalog-production                                             |
 | Ambiente protegido GitHub  | catalog-production                                                        |
 
@@ -36,7 +36,7 @@ Definir `ENTREVAGAS_PRODUCTION_D1_ID` com o UUID devolvido. Definir `ENTREVAGAS_
     npm exec -w @entrevagas/worker -- wrangler d1 migrations list DB --remote --config wrangler.production.local.json
     npm exec -w @entrevagas/worker -- wrangler d1 migrations apply DB --remote --config wrangler.production.local.json
 
-Manter `BONS_ENABLED=false` até confirmar o alcance de `/api/temporary` e a conservação permitida, incluindo logs, cópias e Time Travel. A configuração de desenvolvimento mantém o Object SQLite e o Cron de 30 minutos. Antes de ativar a fonte, comprovar CPU, frescura e recuperação dentro das quotas. Rever a proveniência do D1 e do Durable Object. Manter fora de persistência e logs quaisquer conteúdos da resposta temporária. Medir a disponibilidade e verificar a expiração entre crons. [Retenção Bons Empregos](SOURCE_COMPLIANCE.md#bons-empregos--retenção-cópias-e-recuperação)
+Manter `BONS_ENABLED=false` até confirmar a apresentação paginada e a conservação permitida, incluindo logs, cópias e Time Travel. A configuração de desenvolvimento mantém o Object SQLite e o Cron de 30 minutos. Antes de ativar a fonte, comprovar CPU, frescura e recuperação dentro das quotas. Rever a proveniência do D1 e do Durable Object. Manter fora de persistência e logs quaisquer conteúdos da resposta temporária. Medir a disponibilidade e verificar a expiração entre crons. [Retenção Bons Empregos](SOURCE_COMPLIANCE.md#bons-empregos--retenção-cópias-e-recuperação)
 
 Antes de ativar ITJobs em produção, obter aprovação do alcance público e da cadência, confirmar as quotas e configurar `ITJOBS_API_KEY` como segredo do Worker dedicado. A referência privada `ITJOBS_APPROVAL_REF` e `ITJOBS_INTERVAL_MINUTES=240` são configuração do Worker. Introduzir a chave por prompt interativo no ambiente já verificado. Reservar `CLOUDFLARE_D1_IMPORT_TOKEN` ao ambiente protegido do importador e limitar o token a D1 Edit. Usar variáveis Vite só para origens públicas. Jooble permanece fora dos segredos e agendamentos de produção. [Segredos do Worker](https://developers.cloudflare.com/workers/configuration/secrets/)
 
@@ -59,7 +59,7 @@ O domínio público previsto é `entrevagas.app`. O endereço Pages reservado e 
 
 Escolher a branch aprovada, usar a raiz do repositório, Node 22, o comando `npm run build -w @entrevagas/web` e a pasta `apps/web/dist`. Usar o lockfile. Definir:
 
-- `VITE_CATALOG_API_ORIGIN` com a origem HTTPS exata do Worker, sem caminho ou barra final.
+- `VITE_CATALOG_API_ORIGIN=` para servir o catálogo na mesma origem. Depois do build, preparar localmente o pacote Pages com `node scripts/prepare-publication-pages.mjs`.
 
 O Worker aceita no navegador a origem exata indicada em `PUBLIC_WEB_ORIGIN`, configurável por `ENTREVAGAS_PUBLIC_WEB_ORIGIN`. A configuração de produção exige a origem registada para rotas de catálogo e admite GET e HEAD, sem credenciais, e limita tamanho e parâmetros. A limitação não impede que pedidos já admitidos contem para a quota Worker. O build inclui `_headers` com CSP, política de referenciador, restrições de frames, permissões e HTTPS. O CSP inclui recursos próprios e apenas a origem API configurada. Um preview noutra origem requer validação e configuração próprias. [Headers Pages](https://developers.cloudflare.com/pages/configuration/headers/) · [Rate Limiting API](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
@@ -92,21 +92,27 @@ Aplicar a migração `0008_catalog_statistics.sql` antes de publicar o Worker co
 - **Rollback D1.** Cancelar agendamentos primeiro. Registar o bookmark ou UTC validado. Consultar o destino com `wrangler d1 time-travel info`. Restaurar pelo painel ou `wrangler d1 time-travel restore` segundo a referência oficial. Revalidar contagens e expiração. [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
 - **Retirada da autorização.** Desligar cron ou workflow da fonte e parar a exposição dos dados. No Bons Empregos, manter o indicador desligado. Nas outras fontes, retirar as referências e metadados abrangidos, preservando anúncios de origens ainda autorizadas. Se for urgente, suspender a API enquanto se faz a retirada. Aguardar o TTL de 30 segundos ou aplicar a invalidação de cache configurada. Confirmar o resultado pela API.
 
+## Perímetro de publicação
+
+Aplicar os controlos e fechar as decisões em [Perímetro de publicação](PUBLICATION_PERIMETER.md) antes de qualquer ensaio com dados reais. O pacote gerado é local. O template de Worker começa com as fontes e crons desligados. As instruções de produção abaixo exigem autorização separada.
+
 ## Receber e executar um pedido de retirada
 
 1. Confirmar o URL, a fonte, os IDs públicos da oferta e as duplicações conhecidas. Registar o motivo e a decisão na caixa de correio operacional. O SQL contém apenas os IDs. Um novo anúncio com identificadores e URL diferentes requer nova decisão.
-2. Transcrever os IDs públicos conhecidos para a linha do comando e preparar o ficheiro numa pasta privada. Para Bons Empregos, usar o ID público opaco apresentado pelo catálogo.
+2. Transcrever os IDs públicos conhecidos para o comando abaixo e preparar o ficheiro privado a partir da raiz do repositório. Para Bons Empregos, usar o ID público opaco apresentado pelo catálogo.
 
+       umask 077
+       mkdir -p apps/worker/.wrangler
        node scripts/prepare-removal.mjs IDENTIFICADOR_PUBLICO > apps/worker/.wrangler/remocao.sql
        npm exec -w @entrevagas/worker -- wrangler d1 execute DB --local --file .wrangler/remocao.sql
 
-3. Com decisão e destino remoto aprovados, repetir sobre a base dedicada usando `--remote --config wrangler.production.local.json` no lugar de `--local`. Verificar `/api/removals`, o desaparecimento de pesquisa e detalhe e a persistência após nova ingestão. As respostas de índice anteriormente guardadas podem demorar até 30 segundos. Se houver urgência, suspender a exposição até confirmar.
-4. Num rollback D1, exportar e guardar privadamente as tabelas `catalog_removals` e `catalog_blocked_refs` antes de restaurar. Parar cron e acesso público se necessário. Depois da restauração, aplicar migrations da candidata e voltar a aplicar as decisões confirmadas antes de reabrir. A recuperação da versão dos ficheiros não retrocede a base nem desfaz a proteção de retirada.
+3. Com decisão e destino remoto aprovados, repetir sobre a base dedicada usando `--remote --config wrangler.production.local.json` no lugar de `--local`. Verificar `/api/removals`, o desaparecimento na lista, pesquisa FTS e detalhe e a persistência após nova ingestão. Confirmar que os favoritos e candidaturas apresentam a referência retirada sem perder o histórico. As respostas anteriormente guardadas podem demorar até 30 segundos. Se houver urgência, suspender a exposição até confirmar.
+4. Num rollback D1, exportar e guardar privadamente as tabelas `catalog_removals`, `catalog_blocked_refs` e `catalog_public_ids` antes de restaurar. Parar cron e acesso público se necessário. Depois da restauração, aplicar migrations da candidata e voltar a aplicar as decisões confirmadas antes de reabrir. A recuperação da versão dos ficheiros não retrocede a base nem desfaz a proteção de retirada.
 
 ## Publicação, previews e recuperação
 
-O nome Pages e o endereço workers.dev dependem da verificação na conta. Configurar a produção com a origem exata. Pré-visualizações noutro domínio podem apresentar a interface sem catálogo. Para testar com dados de demonstração em preview, usar um destino dedicado aprovado, uma origem explícita e acesso controlado. A navegação SPA usa o fallback de Pages quando falta um `404.html` de raiz. A própria aplicação apresenta uma página de endereço desconhecido. No ensaio, abrir diretamente `/privacidade`, `/termos` e `/explorar`, incluindo refresh.
+Confirmar o nome do Pages na conta e manter `workers.dev`, previews do Worker e rotas públicas desativados. A configuração de produção liga Pages ao Worker pelo binding `CATALOG`. Pré-visualizações noutro domínio podem apresentar a interface sem catálogo. Para testar com dados de demonstração em preview, usar um destino dedicado aprovado, uma origem explícita e acesso controlado. A navegação SPA usa o fallback de Pages quando falta um `404.html` de raiz. A própria aplicação apresenta uma página de endereço desconhecido. No ensaio, abrir diretamente `/privacidade`, `/termos` e `/explorar`, incluindo refresh.
 
-Os smoke tests da API protegida usam `-H 'Origin: https://ORIGEM-PAGES-CONFIRMADA'` nas rotas de catálogo. `/api/health` continua público. Verificar também uma origem diferente e ausência de origem, ambas com 403. Esta condição limita o navegador e não autentica clientes HTTP diretos. Rever o estado de proteção, CPU e quotas antes de aumentar tráfego. O limite de cinco Cron é por conta. Confirmar margem sem alterar projetos alheios.
+Os smoke tests do perímetro usam o domínio Pages aprovado. Confirmar que os pedidos diretos ao Worker falham, que o gateway recusa escrita e rotas desconhecidas, que `view=index` e lotes grandes são recusados e que `/api/temporary` devolve uma lista vazia. No piloto Access, testar também o alias e o endereço com hash sem autenticação. Rever CPU, quotas e estado da proteção antes de aumentar tráfego. O limite de cinco Cron é por conta.
 
 Uma reversão deve manter a migration 0006 e as retiradas. A aplicação anterior à candidata pode conservar referências locais e não sincroniza as remoções. Usar rollback apenas para uma versão compatível preservando a API da lista ou avisando e protegendo o catálogo antes de o fazer. Encerrar o ensaio e registar o veredicto no [checklist](RELEASE_CHECKLIST.md).

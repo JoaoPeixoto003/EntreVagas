@@ -1,12 +1,9 @@
+import { readSourceCounts } from "../src/repositories/catalog-statistics";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { canonicalKey, stableId } from "../src/deduplication/identity";
 import { syncSource } from "../src/ingestion/sync";
-import {
-  countBySource,
-  getJobs,
-  persistPage,
-} from "../src/repositories/catalog";
+import { getJobs, persistPage } from "../src/repositories/catalog";
 import { inspectRemoteOk, remoteOk } from "../src/sources/adapters/remoteok";
 import { api } from "../src/routes/api";
 import type { IncomingJob, SourcePage } from "../src/sources/contracts";
@@ -226,7 +223,7 @@ describe("Remote OK", () => {
     };
     const cleanup = new Date(now).toISOString();
     const previousCount =
-      (await countBySource(env.DB, cleanup)).get("remoteok") ?? 0;
+      (await readSourceCounts(env.DB, cleanup)).get("remoteok") ?? 0;
     await persistPage(env.DB, page(first), cleanup);
     const jobicy = linked(first, "jobicy");
     await persistPage(env.DB, page(jobicy), cleanup);
@@ -254,7 +251,7 @@ describe("Remote OK", () => {
     expect(active.jobs.map((j) => j.id)).not.toContain(
       stableId(first.reference),
     );
-    const counts = await countBySource(env.DB, cleanup);
+    const counts = await readSourceCounts(env.DB, cleanup);
     expect(counts.get("remoteok")).toBe(previousCount + 1);
     const sourceInfo = await (
       await api.request("/api/sources", {}, env)

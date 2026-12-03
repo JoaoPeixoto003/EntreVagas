@@ -18,7 +18,7 @@ export const sourceRegistry: Entry[] = [
     coverage: "Pesquisa regional em várias áreas.",
     status: "PENDING_PERMISSION",
     ownerAction:
-      "Chave obtida. Falta confirmar as condições de cache e distribuição. Disponível apenas para validação local.",
+      "Acesso à API confirmado, com 100 pedidos por dia. Falta confirmar armazenamento, retenção e redistribuição. Disponível apenas para validação local.",
   },
   {
     id: "itjobs",

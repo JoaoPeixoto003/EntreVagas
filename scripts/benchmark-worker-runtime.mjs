@@ -8,10 +8,10 @@ const { Miniflare, convertV4MiniflareOptions } = createRequire(
   require.resolve("wrangler"),
 )("miniflare");
 const scriptPath = resolve("apps/worker/dist/index.js");
-const sizes = [10000, 15000, 50000];
+const sizes = [1500, 10000, 15000, 50000];
 const requestedSize = process.argv[2] ? Number(process.argv[2]) : null;
 if (requestedSize !== null && !sizes.includes(requestedSize))
-  throw Error("Indica um tamanho válido: 10000, 15000 ou 50000.");
+  throw Error("Indica um tamanho válido: 1500, 10000, 15000 ou 50000.");
 function percentile(samples, fraction) {
   const sorted = [...samples].sort((a, b) => a - b);
   return Number(sorted[Math.ceil(sorted.length * fraction) - 1].toFixed(3));
@@ -89,11 +89,18 @@ for (const size of requestedSize === null ? sizes : [requestedSize]) {
       (await get("/api/catalog")).payload.active !== size
     )
       throw Error("Fixture inconsistente");
+    const first75 = "/api/jobs?view=compact&limit=75";
+    const next150 =
+      "/api/jobs?view=compact&limit=150&cursor=" +
+      encodeURIComponent((await get(first75)).payload.nextCursor);
     const routes = {
       first,
       next,
       detail: "/api/jobs/benchmark--1",
       catalog: "/api/catalog",
+      sources: "/api/sources",
+      first75,
+      next150,
     };
     const timings = {};
     for (const [name, path] of Object.entries(routes)) {

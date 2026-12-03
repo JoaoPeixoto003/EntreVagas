@@ -47,10 +47,9 @@ export function Dashboard() {
     catalog.temporaryFailed ||
     catalog.temporaryPending;
   useEffect(() => {
-    if (!catalog.loaded || catalog.busy || catalog.more || catalog.failed)
-      return;
+    if (!catalog.loaded || catalog.busy || catalog.failed) return;
     void completeVisit().catch(() => undefined);
-  }, [catalog.busy, catalog.failed, catalog.loaded, catalog.more]);
+  }, [catalog.busy, catalog.failed, catalog.loaded]);
 
   const states = useMemo(
     () =>
@@ -218,6 +217,7 @@ export function Dashboard() {
         <div className="section-heading">
           <div>
             <h2>Recomendações para ti</h2>
+            {catalog.more && <p>Entre as vagas carregadas.</p>}
           </div>
           {recommendations.length > 0 && (
             <Link
@@ -232,7 +232,7 @@ export function Dashboard() {
         {recommendations.length > 0 && (
           <JobList items={recommendations} onOpen={setSelection} />
         )}
-        <CatalogFeedback showLoading />
+        <CatalogFeedback showLoading showMore={false} />
         {!recommendations.length && !catalog.busy && !catalog.failed && (
           <Empty
             icon={Compass}
@@ -244,10 +244,16 @@ export function Dashboard() {
             action={
               <Button asChild variant="outline">
                 <Link
-                  to={catalog.jobs.length ? "/explorar" : "/fontes"}
+                  to={
+                    catalog.jobs.length || catalog.more
+                      ? "/explorar"
+                      : "/fontes"
+                  }
                   state={{ mode: "all" }}
                 >
-                  {catalog.jobs.length ? "Ver catálogo" : "Ver fontes"}
+                  {catalog.jobs.length || catalog.more
+                    ? "Ver catálogo"
+                    : "Ver fontes"}
                 </Link>
               </Button>
             }

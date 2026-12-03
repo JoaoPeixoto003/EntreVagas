@@ -3,9 +3,12 @@ import { catalogPage, httpsUrl, jobReference, jobSchema } from "./index";
 import type { Job } from "./index";
 import { portugueseLocationLabel } from "./geography";
 
+export const compactFirstPageSize = 75;
+export const compactNextPageSize = 150;
+
 const transportRef = jobReference.extend({ url: httpsUrl.optional() });
 const transportJob = jobSchema
-  .omit({ descriptionExcerpt: true, temporaryUntil: true })
+  .omit({ descriptionExcerpt: true })
   .extend({ sourceReferences: z.array(transportRef).min(1).max(20) })
   .partial({
     applicationUrl: true,
@@ -31,7 +34,7 @@ export function encodeCatalogJob(job: Job): TransportJob {
   const payload = {
     ...job,
     descriptionExcerpt: undefined,
-    temporaryUntil: undefined,
+
     detailAvailable: job.detailAvailable || undefined,
     sourceReferences: job.sourceReferences.map((ref) => ({
       ...ref,
@@ -65,34 +68,47 @@ export function encodeCatalogJob(job: Job): TransportJob {
 export const compactCatalogPage = catalogPage
   .extend({
     format: z.literal("compact-v1"),
+    nextCursor: z.string().max(768).nullable(),
+    temporaryUnavailable: z.boolean().optional(),
+    refineRequired: z.boolean().optional(),
     jobs: z.array(transportJob).max(500),
   })
-  .transform(({ jobs, nextCursor, recentlyClosedIds }) => ({
-    jobs: jobs.map((job): Job => ({
-      ...job,
-      descriptionExcerpt: null,
-      sourceReferences: job.sourceReferences.map((ref) => ({
-        ...ref,
-        url: ref.url ?? job.sourceUrl,
+  .transform(
+    ({
+      jobs,
+      nextCursor,
+      recentlyClosedIds,
+      temporaryUnavailable,
+      refineRequired,
+    }) => ({
+      temporaryUnavailable,
+      refineRequired,
+      jobs: jobs.map((job): Job => ({
+        ...job,
+        descriptionExcerpt: null,
+        sourceReferences: job.sourceReferences.map((ref) => ({
+          ...ref,
+          url: ref.url ?? job.sourceUrl,
+        })),
+        applicationUrl: job.applicationUrl ?? job.sourceUrl,
+        lastSeenAt: job.lastSeenAt ?? job.firstSeenAt,
+        lastVerifiedAt: job.lastVerifiedAt ?? job.firstSeenAt,
+        locationLabel:
+          job.locationLabel === undefined && job.country === "PT"
+            ? portugueseLocationLabel(job)
+            : (job.locationLabel ?? null),
+        sector: job.sector ?? null,
+        experienceLevel: job.experienceLevel ?? null,
+        salaryMin: job.salaryMin ?? null,
+        salaryMax: job.salaryMax ?? null,
+        salaryCurrency: job.salaryCurrency ?? null,
+        salaryPeriod: job.salaryPeriod ?? null,
+        expiresAt: job.expiresAt ?? null,
+        publishedAt: job.publishedAt ?? null,
+        workModel: job.workModel ?? null,
+        employmentType: job.employmentType ?? null,
       })),
-      applicationUrl: job.applicationUrl ?? job.sourceUrl,
-      lastSeenAt: job.lastSeenAt ?? job.firstSeenAt,
-      lastVerifiedAt: job.lastVerifiedAt ?? job.firstSeenAt,
-      locationLabel:
-        job.locationLabel === undefined && job.country === "PT"
-          ? portugueseLocationLabel(job)
-          : (job.locationLabel ?? null),
-      sector: job.sector ?? null,
-      experienceLevel: job.experienceLevel ?? null,
-      salaryMin: job.salaryMin ?? null,
-      salaryMax: job.salaryMax ?? null,
-      salaryCurrency: job.salaryCurrency ?? null,
-      salaryPeriod: job.salaryPeriod ?? null,
-      expiresAt: job.expiresAt ?? null,
-      publishedAt: job.publishedAt ?? null,
-      workModel: job.workModel ?? null,
-      employmentType: job.employmentType ?? null,
-    })),
-    nextCursor,
-    recentlyClosedIds,
-  }));
+      nextCursor,
+      recentlyClosedIds,
+    }),
+  );

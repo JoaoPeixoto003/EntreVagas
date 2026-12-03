@@ -13,7 +13,7 @@ export async function publicCache(
   const key = new Request(url.href);
   try {
     const cached = await caches.default.match(key);
-    if (cached) return cached;
+    if (cached) return context.newResponse(cached.body, cached);
   } catch {
     // An unavailable edge cache must not block a catalog read.
   }

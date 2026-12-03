@@ -38,11 +38,28 @@ export async function mockJobs(page: Page) {
   await page.route("**/api/temporary", (route) =>
     route.fulfill({ json: { jobs: [], expiresAt: null } }),
   );
-  await page.route("**/api/jobs?**", (route) =>
-    route.fulfill({
-      json: new URL(route.request().url()).searchParams.has("cursor")
+  await page.route("**/api/jobs?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const search = params.get("q");
+    if (search) {
+      const normalize = (value: string) =>
+        value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      return route.fulfill({
+        json: {
+          jobs: [alpha, beta].filter(({ title }) =>
+            normalize(title).includes(normalize(search)),
+          ),
+          nextCursor: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: params.has("cursor")
         ? { jobs: [beta], nextCursor: null }
         : { jobs: [alpha], nextCursor: "fixture-page-2" },
-    }),
+    });
+  });
+  await page.route("**/api/jobs/" + alpha.id, (route) =>
+    route.fulfill({ json: alpha }),
   );
 }

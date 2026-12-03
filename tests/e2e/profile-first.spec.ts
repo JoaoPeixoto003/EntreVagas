@@ -22,8 +22,12 @@ test("defaults to the profile, switches to the complete catalog and reacts to a 
   await expect(first).toBeVisible();
   await expect(second).toHaveCount(0);
   await page.getByRole("button", { name: "Todas as vagas" }).click();
+  await expect(second).toHaveCount(0);
+  await page.getByRole("button", { name: "Carregar mais" }).click();
   await expect(second).toBeVisible();
   await page.reload();
+  await expect(second).toHaveCount(0);
+  await page.getByRole("button", { name: "Carregar mais" }).click();
   await expect(second).toBeVisible();
   await page
     .getByRole("button", { name: "Aplicar preferências do perfil" })
@@ -45,6 +49,8 @@ test("defaults to the profile, switches to the complete catalog and reacts to a 
     .getByRole("navigation", { name: "Navegação principal" })
     .getByRole("link", { name: "Explorar" })
     .click();
+  await expect(second).toHaveCount(0);
+  await page.getByRole("button", { name: "Carregar mais" }).click();
   await expect(second).toBeVisible();
   await expect(first).toHaveCount(0);
   if (process.env.SPRINT4_CAPTURE === "1") {

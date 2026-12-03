@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { compactCatalogPage } from "@entrevagas/shared/catalog-transport";
+import {
+  compactCatalogPage,
+  compactFirstPageSize,
+  compactNextPageSize,
+} from "@entrevagas/shared/catalog-transport";
 import {
   catalogPage,
   catalogStats,
@@ -11,7 +15,7 @@ import {
 
 export class CatalogHttpError extends Error {
   constructor(
-    status: number,
+    public readonly status: number,
     public readonly retryAfterMs: number | undefined,
   ) {
     super(`Catálogo indisponível (HTTP ${status})`);
@@ -52,16 +56,24 @@ export async function requestJson(
 export async function getCatalogPage(
   cursor: string | null,
   signal: AbortSignal,
+  search = "",
 ) {
-  const query = new URLSearchParams({
-    view: "compact",
-    limit: cursor ? "500" : "200",
-  });
+  const query = new URLSearchParams(search);
+  query.set("view", "compact");
+  query.set("closures", "omit");
+  query.set(
+    "limit",
+    String(cursor ? compactNextPageSize : compactFirstPageSize),
+  );
   if (cursor) query.set("cursor", cursor);
   const page = await requestJson("/api/jobs?" + query, signal);
   return page && typeof page === "object" && "format" in page
     ? compactCatalogPage.parse(page)
-    : catalogPage.parse(page);
+    : {
+        ...catalogPage.parse(page),
+        temporaryUnavailable: false,
+        refineRequired: false,
+      };
 }
 export async function getTemporaryCatalog(signal: AbortSignal) {
   return temporaryCatalog.parse(await requestJson("/api/temporary", signal));

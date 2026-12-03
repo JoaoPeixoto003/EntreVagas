@@ -17,7 +17,7 @@ import { matchJob } from "../matching/match";
 import { useCatalog } from "./context";
 import type { Selection } from "./job-list";
 import { useJobActions } from "./use-job-actions";
-import { getJobDetails } from "../../services/catalog";
+import { CatalogHttpError, getJobDetails } from "../../services/catalog";
 import { useRemovedJobs } from "../../storage/context";
 import {
   isTemporaryReference,
@@ -61,24 +61,33 @@ export function JobDetails({
   const catalog = useCatalog();
   const summary = removed ? undefined : catalog.byId.get(snapshot.id);
   const [detail, setDetail] = useState<Job>();
-  const [detailFailed, setDetailFailed] = useState(false);
+  const [detailStatus, setDetailStatus] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const fetchDetail = summary?.detailAvailable === true;
+  const temporary = isTemporaryReference(snapshot);
+  const fetchDetail =
+    !removed && !temporary && (!summary || summary.detailAvailable === true);
   useEffect(() => {
     if (!fetchDetail) return;
     const controller = new AbortController();
-    setDetailFailed(false);
-    void getJobDetails(snapshot.id, controller.signal).then(setDetail, () => {
-      if (!controller.signal.aborted) setDetailFailed(true);
-    });
+    setDetailStatus(null);
+    void getJobDetails(snapshot.id, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setDetail(value);
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted)
+          setDetailStatus(
+            error instanceof CatalogHttpError ? error.status : 503,
+          );
+      },
+    );
     return () => controller.abort();
   }, [snapshot.id, fetchDetail, attempt]);
-  const job = summary ? (detail ?? summary) : undefined;
+  const job = removed ? undefined : (detail ?? summary);
   const display = job ?? snapshot;
   const applicationUrl = job?.applicationUrl ?? snapshot.sourceUrl;
   const international =
     job && geographicScope(job) === "INTERNATIONAL_REMOTE_PT_ELIGIBLE";
-  const temporary = isTemporaryReference(snapshot);
   const { profile, preferences } = useWorkspace();
   const actions = useJobActions(snapshot);
   const [register, setRegister] = useState(false);
@@ -92,8 +101,7 @@ export function JobDetails({
             : preferences,
         )
       : undefined;
-  const complete =
-    catalog.loaded && !catalog.more && !catalog.failed && !catalog.busy;
+
   const facts = job
     ? [
         [
@@ -157,13 +165,26 @@ export function JobDetails({
                 ? "O anúncio foi retirado. As tuas notas e o histórico continuam guardados."
                 : temporary
                   ? "A vaga temporária já não está disponível. O teu acompanhamento continua guardado."
-                  : catalog.closedIds.has(snapshot.id)
+                  : detailStatus === 410 || catalog.closedIds.has(snapshot.id)
                     ? "Esta vaga expirou. Podes continuar a consultar a referência que guardaste."
-                    : complete
+                    : detailStatus === 404
                       ? "Vaga indisponível. A referência guardada continua disponível."
                       : "Vaga fora dos resultados disponíveis. A referência guardada mantém-se."}
             </p>
           )}
+          {detailStatus !== null &&
+            detailStatus !== 404 &&
+            detailStatus !== 410 && (
+              <p className="collection-caption" role="status">
+                O resumo do anúncio está indisponível.{" "}
+                <Button
+                  variant="ghost"
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  Tentar novamente
+                </Button>
+              </p>
+            )}
           <div className="detail-actions">
             {(!temporary || job) && applicationUrl && (
               <Button asChild>
@@ -202,17 +223,7 @@ export function JobDetails({
                   ))}
                 </dl>
               )}
-              {detailFailed && (
-                <p className="collection-caption" role="status">
-                  O resumo do anúncio está indisponível.{" "}
-                  <Button
-                    variant="ghost"
-                    onClick={() => setAttempt((value) => value + 1)}
-                  >
-                    Tentar novamente
-                  </Button>
-                </p>
-              )}
+
               {job.descriptionExcerpt && (
                 <section className="detail-section">
                   <h3>Sobre a vaga</h3>

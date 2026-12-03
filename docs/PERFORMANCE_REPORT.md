@@ -187,3 +187,34 @@ O custo incremental foi medido separadamente em workerd local, com o mesmo volum
 | Uma alteração de conteúdo | 127 577 | 6 |
 
 Depois de inserir os 25 anúncios, a repetição preservou os identificadores e registou 25 duplicados. As três operações envolveram 53 instruções SQL em três chamadas ao D1, duas leituras e um lote atómico de 51 instruções. A Cloudflare publica um limite Free de 50 queries por invocação. A medição local deixa por confirmar como o limite se aplica ao lote no runtime remoto e qual a margem para o ciclo completo. [Limites D1](https://developers.cloudflare.com/d1/platform/limits/) · [Lotes D1](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
+
+### Retoma em ab95284
+
+O ensaio anterior de 8 001 vagas terminou com restauro às 00h48 de Lisboa, antes da execução da sonda autenticada. O Pages foi atualizado para o frontend de `ab95284` apenas no preview `controlled`, deployment `acb8cc25`. Após o deploy, a raiz, o alias e o endereço com hash exigiram Cloudflare Access para HTML, JavaScript e API. A branch de produção continua sem deploy. O Worker otimizado foi carregado para a medição autenticada e a consulta direta ao agregado pré-calculado de 1 501 vagas devolveu uma leitura, zero escritas e 0,210 ms de SQL. [Orçamento e consumos D1](FREE_TIER_VALIDATION.md#retoma-do-preview-em-ab95284)
+
+A sonda no Firefox autenticado confirmou 12 respostas HTTP 200 por rota, 48 no total, com `Cache-Control: private, no-store`. O Worker reportou zero erros e a sonda não encontrou Error 1102. As leituras D1 foram agrupadas pelos segundos de cada fase, com zero escritas. O tempo de arranque do isolate foi medido à parte, com um máximo de 88,893 ms. A CPU de execução da paginação atingiu 15,719 ms sem arranque de isolate nessa fase.
+
+| Rota | CPU do Worker p50 / p95 / p99 / máx. (ms) | Latência HTTP p50 / p95 / p99 / máx. (ms) | Linhas D1 lidas em 12 pedidos |
+| --- | ---: | ---: | ---: |
+| `/api/catalog` | 1,400 / 6,241 / 6,241 / 6,241 | 196 / 598 / 598 / 598 | 12 |
+| `/api/jobs`, 200 compactas | 5,829 / 15,719 / 15,719 / 15,719 | 424 / 778 / 778 / 778 | 11 724 |
+| `/api/sources` | 1,823 / 3,728 / 3,728 / 3,728 | 178 / 256 / 256 / 256 | 74 592 |
+| `/api/temporary`, fonte desligada | 0,644 / 1,019 / 1,019 / 1,019 | 94 / 233 / 233 / 233 | 0 |
+
+O agregado usa uma leitura por pedido. `/api/sources` representa 86,4% das leituras observadas e executa `countBySource` a cada pedido frio, além de consultar o estado das fontes. O piloto mede o caminho privado sem cache pública, com 12 observações por rota. **NO-GO para certificar sustentabilidade no Free.** A paginação excedeu a referência de 10 ms de CPU e a reserva diária depende do custo de `/api/sources`, das alterações recorrentes e da cache em condições de produção. [Limites Workers](https://developers.cloudflare.com/workers/platform/limits/)
+
+### Correção final de desempenho · validação local
+
+Mesmo catálogo sintético antes e depois, com vagas nacionais e internacionais, referências múltiplas e vagas encerradas. Leituras D1 medidas em workerd local. Os p95 abaixo são latências HTTP locais, separadas da CPU medida na Cloudflare no ensaio anterior.
+
+| Vagas | `/api/sources` leituras antes → depois | Primeira página leituras 200 → 75 | p95 HTTP primeira página antes → depois | p95 HTTP continuação 500 → 150 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 500 | 6 212 → 14 | 974 → 463 | 9,76 → 5,36 ms | 16,32 → 6,62 ms |
+| 10 000 | 41 382 → 14 | 1 414 → 903 | 19,02 → 6,98 ms | 15,72 → 7,31 ms |
+| 15 000 | 62 070 → 14 | 1 414 → 903 | 10,55 → 6,50 ms | 16,73 → 10,72 ms |
+
+A amostra fria usa 25 pedidos por rota. O plano SQL de `/api/jobs` já usa os índices de ordenação geográfica, referências e expiração. No perfil SQLite local com 10 000 vagas, a primeira página de 200 gastava, no p50, 2,055 ms em SQL, 0,700 ms no mapeamento e 0,360 ms na serialização. O Worker passou a selecionar apenas as colunas consumidas e a evitar a segunda cópia do anúncio. O cliente pede 75 vagas na primeira página e 150 nas seguintes. Os limites da API continuam disponíveis. O percurso de 15 000 vagas confirmou todos os IDs, com 101 pedidos e 62 429 leituras, versus 31 pedidos e 61 974 leituras antes. No catálogo de 1 500 vagas, a primeira resposta caiu de 137 404 para 51 778 bytes, com uma diferença de menos de 0,2% nos bytes do percurso completo.
+
+A migração `0009` publica contagens por fonte na mesma transação do catálogo e modifica apenas os vínculos afetados. A leitura faz o ajuste de expiração desde o último snapshot enquanto a sincronização seguinte estiver pendente. Bons Empregos permanece volátil. Os testes cobrem contagem distinta, deduplicação, expiração, retirada e rollback. A mesma página de 25 anúncios manteve 376 leituras e zero escritas em workerd. Com alterações, uma página nova passou de 157 550 / 303 para 157 819 / 403 (leituras / escritas). Uma edição passou de 157 748 / 6 para 157 771 / 8. São custos da persistência e publicação num catálogo de 10 000, excluindo chamadas de origem, estado e verificação.
+
+O teste de cache de produção em workerd reproduziu um 503 num acerto, causado pelos cabeçalhos imutáveis da resposta guardada. A correção preserva CORS e os cabeçalhos de segurança. As páginas compactas e `/api/sources` fizeram zero leituras D1 em acertos e voltaram a consultar a base após 30 segundos. `/api/catalog` e `/api/temporary` mantêm `no-store`. [Projeção e ensaio final](FREE_TIER_VALIDATION.md#ensaio-remoto-final-proposto)

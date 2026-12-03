@@ -1,5 +1,5 @@
 import { categories as allCategories } from "@entrevagas/shared";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Compass, Heart, Search } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { PageHeading, Empty, formatCount } from "../../components/ui/page";
@@ -7,7 +7,9 @@ import { Button } from "../../components/ui/button";
 import { useWorkspace } from "../../storage/context";
 import { jobStatuses } from "../../storage/schema";
 import type { JobStatus } from "../../storage/schema";
-import { useCatalog } from "./context";
+import { CatalogContext, useCatalogSession } from "./context";
+import { catalogSearchRequest } from "./search-request";
+import { isTemporaryReference } from "../../storage/job-reference";
 import { CatalogToolbar } from "./filters-ui";
 import { defaultFilters, filterJobs, visibleInPortugal } from "./filters";
 import type { Filters } from "./filters";
@@ -24,7 +26,6 @@ import { profileExclusions } from "../matching/match";
 import type { SavedSearch } from "../../storage/search-schema";
 
 export function Collection({ saved = false }: { saved?: boolean }) {
-  const catalog = useCatalog();
   const workspace = useWorkspace();
   const hasProfile = workspace.profile !== null;
   const location = useLocation();
@@ -111,7 +112,11 @@ export function Collection({ saved = false }: { saved?: boolean }) {
     : filters.category
       ? [filters.category]
       : [];
-  const searchQuery = useDeferredValue(filters.query);
+  const [searchQuery, setSearchQuery] = useState(filters.query);
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(filters.query), 250);
+    return () => clearTimeout(timer);
+  }, [filters.query]);
   const selectedStates = filters.states;
   const applied = useMemo(
     () => new Set(workspace.applications.map(({ jobId }) => jobId)),
@@ -149,6 +154,27 @@ export function Collection({ saved = false }: { saved?: boolean }) {
   const [selection, setSelection] = useState<Selection>();
   const favoriteSnapshots = workspace.favorites;
   const jobStates = workspace.jobStates;
+  const includesTemporary = filters.sources?.length
+    ? filters.sources.includes("bonsempregos")
+    : !filters.source || filters.source === "bonsempregos";
+  const privateSearch = saved || !!activeSearch;
+  const publicQuery = privateSearch ? "" : searchQuery;
+  const search = catalogSearchRequest(
+    publicQuery,
+    privateSearch || mode === "profile" ? undefined : filters,
+  );
+  const localStatesOnly =
+    !!selectedStates?.length && !selectedStates.includes("TO_REVIEW");
+  const remotePages = !saved && !localStatesOnly;
+  const catalog = useCatalogSession(
+    search,
+    remotePages,
+    remotePages ||
+      (saved &&
+        favoriteSnapshots.some(({ snapshot }) =>
+          isTemporaryReference(snapshot),
+        )),
+  );
   const items = useMemo<JobEntry[]>(() => {
     const states = new Map(jobStates.map((item) => [item.jobId, item.status]));
     if (saved)
@@ -182,7 +208,11 @@ export function Collection({ saved = false }: { saved?: boolean }) {
               : (states.get(job.id) ?? "TO_REVIEW") === state,
           ),
       )
-      .map((job) => ({ job, snapshot: job }));
+      .map((job) => ({
+        job,
+        snapshot: job,
+        publicTextMatched: !!publicQuery.trim() && !isTemporaryReference(job),
+      }));
     const stored = jobStates
       .filter(
         (item) =>
@@ -192,7 +222,15 @@ export function Collection({ saved = false }: { saved?: boolean }) {
           selectedStates?.includes(item.status),
       )
       .map(({ snapshot }) => ({ snapshot }));
-    return [...available, ...stored];
+    const present = new Set(
+      [...available, ...stored].map(({ snapshot }) => snapshot.id),
+    );
+    const savedEntries = selectedStates?.includes("SAVED")
+      ? favoriteSnapshots
+          .filter(({ jobId }) => !present.has(jobId))
+          .map(({ snapshot }) => ({ snapshot }))
+      : [];
+    return [...available, ...stored, ...savedEntries];
   }, [
     catalog.byId,
     catalog.jobs,
@@ -205,6 +243,7 @@ export function Collection({ saved = false }: { saved?: boolean }) {
     excluded,
     applied,
     target?.status,
+    publicQuery,
   ]);
   const matcher = useMemo(
     () =>
@@ -234,11 +273,9 @@ export function Collection({ saved = false }: { saved?: boolean }) {
     ([key, value]) =>
       key !== "sort" && (Array.isArray(value) ? !!value.length : !!value),
   );
-  const includesTemporary = filters.sources?.length
-    ? filters.sources.includes("bonsempregos")
-    : !filters.source || filters.source === "bonsempregos";
   const resultPending = searchQuery !== filters.query;
-  const loadingIndex = catalog.busy || catalog.more || catalog.failed;
+  const loadingIndex =
+    catalog.busy || catalog.more || catalog.failed || catalog.refineRequired;
   const temporaryUnavailable =
     includesTemporary && (catalog.temporaryFailed || catalog.temporaryPending);
   const partial = !saved && (loadingIndex || temporaryUnavailable);
@@ -252,7 +289,7 @@ export function Collection({ saved = false }: { saved?: boolean }) {
     selection &&
     workspace.manualJobs.find(({ id }) => id === selection.snapshot.id);
   return (
-    <>
+    <CatalogContext.Provider value={catalog}>
       <PageHeading
         title={saved ? "Favoritos" : "Explorar vagas"}
         action={
@@ -442,7 +479,7 @@ export function Collection({ saved = false }: { saved?: boolean }) {
           </span>
         </div>
       )}
-      <CatalogFeedback />
+      <CatalogFeedback showMore={limit >= list.length} />
       {!list.length &&
         !resultPending &&
         (saved || (!loadingIndex && !temporaryUnavailable)) && (
@@ -491,6 +528,6 @@ export function Collection({ saved = false }: { saved?: boolean }) {
           onClose={() => setSelection(undefined)}
         />
       )}
-    </>
+    </CatalogContext.Provider>
   );
 }

@@ -2,7 +2,7 @@
   "name": "entrevagas-catalog-production",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-30",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "upload_source_maps": false,
   "observability": { "enabled": false },
@@ -15,9 +15,10 @@
   ],
   "vars": {
     "PUBLIC_WEB_ORIGIN": "https://entrevagas.app",
-    "PUBLIC_CATALOG_CACHE": "true",
-    "PUBLIC_WEB_ONLY": "true",
+    "PUBLICATION_PERIMETER": "true",
+    "PUBLIC_CATALOG_CACHE": "false",
+    "PUBLIC_WEB_ONLY": "false",
     "BONS_ENABLED": "false"
   },
-  "triggers": { "crons": ["17 */4 * * *"] }
+  "triggers": { "crons": [] }
 }

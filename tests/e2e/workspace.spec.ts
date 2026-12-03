@@ -164,20 +164,33 @@ test("onboards, filters, saves, discards, recovers and tracks applications witho
   for (const request of observed) {
     const url = new URL(request.url);
     expect(url.origin).toBe("http://127.0.0.1:5174");
-    expect(["/api/jobs", "/api/temporary", "/api/removals"]).toContain(
-      url.pathname,
-    );
+    expect([
+      "/api/jobs",
+      "/api/jobs/" + alpha.id,
+      "/api/temporary",
+      "/api/removals",
+    ]).toContain(url.pathname);
     expect(
       [...url.searchParams.keys()].every((key) =>
-        ["view", "limit", "cursor"].includes(key),
+        [
+          "view",
+          "limit",
+          "cursor",
+          "q",
+          "skill",
+          "filters",
+          "closures",
+        ].includes(key),
       ),
     ).toBe(true);
     expect(request.method).toBe("GET");
     expect(request.body).toBeNull();
   }
-  expect(JSON.stringify(observed)).not.toMatch(
-    /Lisboa|Frontend|React|confidencial|test-alpha/,
+  expect(JSON.stringify(observed)).not.toMatch(/Lisboa|Frontend|confidencial/);
+  const skills = observed.flatMap(
+    ({ url }) => new URL(url).searchParams.get("skill") ?? [],
   );
+  expect([...new Set(skills)]).toEqual(["React"]);
 });
 
 test("exports workspace, validates replacement, restores and rejects broken imports", async ({
@@ -310,7 +323,7 @@ for (const width of [1440, 1280, 768, 390, 360]) {
   });
 }
 
-test("shows a confirmed expired favorite using the public catalog batch", async ({
+test("checks expiry of a favorite on demand without downloading a catalog page", async ({
   page,
 }) => {
   await mockJobs(page);
@@ -326,14 +339,22 @@ test("shows a confirmed expired favorite using the public catalog batch", async 
   await expect(
     row.getByRole("button", { name: "Remover dos favoritos" }),
   ).toBeVisible();
-  await page.unroute("**/api/jobs?**");
-  await page.route("**/api/jobs?**", (route) =>
-    route.fulfill({
-      json: { jobs: [beta], nextCursor: null, recentlyClosedIds: [alpha.id] },
-    }),
-  );
+  let catalogRequests = 0;
+  let detailRequests = 0;
+  await page.route("**/api/jobs?**", (route) => {
+    catalogRequests++;
+    return route.fulfill({ json: { jobs: [], nextCursor: null } });
+  });
+  await page.route("**/api/jobs/" + alpha.id, (route) => {
+    detailRequests++;
+    return route.fulfill({ status: 410 });
+  });
   await page.goto("/favoritos");
-  await expect(page.getByText("Expirada", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Referência guardada", { exact: true }),
+  ).toBeVisible();
+  expect(catalogRequests).toBe(0);
+  expect(detailRequests).toBe(0);
   await page.getByRole("button", { name: alpha.title, exact: true }).click();
   await expect(
     page.getByRole("dialog").getByText(/Esta vaga expirou/),

@@ -92,10 +92,23 @@ it("removes an advert and preserves its withdrawal across feeds and snapshot pub
   const now = new Date().toISOString();
   const page = { jobs: [job], fetched: 1, rejected: 0, nextCursor: null };
   expect((await persistPage(env.DB, page, now)).inserted).toBe(1);
+  const query = "/api/jobs?q=" + encodeURIComponent("anuncio teste");
+  const search = async () =>
+    (
+      await (
+        await api.request(query, {}, env)
+      ).json<{ jobs: { id: string }[] }>()
+    ).jobs;
+  expect(await search()).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id })]),
+  );
   await env.DB.prepare("INSERT INTO catalog_removals VALUES (?,?)")
     .bind(id, now)
     .run();
   expect((await api.request(`/api/jobs/${id}`, {}, env)).status).toBe(404);
+  expect(await search()).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ id })]),
+  );
   const removals = await api.request("/api/removals", {}, env);
   expect(removals.headers.get("Cache-Control")).toBe("no-store");
   expect(await removals.json()).toEqual({ ids: [id] });
