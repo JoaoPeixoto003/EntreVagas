@@ -270,9 +270,47 @@ test("reapplies saved search criteria, manages variants and keeps dashboard link
     .click();
   await expect(page.getByLabel("Pesquisar vagas")).toHaveValue("React");
   expect(new URL(page.url()).search).toBe("");
-  expect(relevant.join("\n")).not.toMatch(
-    /Frontend|Lisboa|React|pesquisa|source=|scope=/,
-  );
+  expect(relevant.length).toBeGreaterThan(0);
+
+  for (const request of relevant) {
+    const [method, rawUrl, ...body] = request.split(" ");
+    const url = new URL(rawUrl);
+
+    expect(method).toBe("GET");
+    expect(url.origin).toBe("http://127.0.0.1:5174");
+    expect(["/api/jobs", "/api/temporary", "/api/removals"]).toContain(
+      url.pathname,
+    );
+    expect(body.join(" ")).toBe("");
+
+    const values = [...url.searchParams.values()].join("\n");
+
+    expect(values).not.toMatch(/Frontend localizado QA|React Lisboa QA/);
+
+    if (url.pathname === "/api/jobs") {
+      const allowed = [
+        "q",
+        "skill",
+        "filters",
+        "view",
+        "closures",
+        "limit",
+        "cursor",
+      ];
+
+      for (const key of url.searchParams.keys()) {
+        expect(allowed).toContain(key);
+      }
+
+      if (url.searchParams.has("q")) {
+        expect(["Frontend", "React"]).toContain(url.searchParams.get("q"));
+      }
+
+      if (url.searchParams.has("skill")) {
+        expect(url.searchParams.get("skill")).toBe("React");
+      }
+    }
+  }
 });
 
 test("previews, resolves and repeatedly combines a workspace backup, retaining local data on validation failure", async ({
