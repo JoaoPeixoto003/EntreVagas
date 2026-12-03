@@ -96,6 +96,80 @@ for (const width of [1920, 1440, 1280, 1024, 768, 390, 360, 320]) {
   });
 }
 
+test("searches from the landing page before onboarding and keeps the query local", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/"))
+      requests.push(request.url());
+  });
+  await mockJobs(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByRole("banner")).toHaveCSS("backdrop-filter", "none");
+  await page.getByRole("button", { name: "Ativar tema escuro" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(requests).toEqual([]);
+
+  const search = page.getByRole("searchbox", { name: "Pesquisar vagas" });
+  await search.fill("  Frontend  ");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/explorar$/);
+  await expect(search).toHaveValue("Frontend");
+  await expect(
+    page.getByRole("button", { name: alpha.title, exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "1 vaga", exact: true }),
+  ).toBeVisible();
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.every((url) => !url.includes("Frontend"))).toBe(true);
+  await page.getByRole("button", { name: alpha.title, exact: true }).click();
+  await expect(
+    modal(page).getByRole("link", { name: "Consultar anúncio original" }),
+  ).toHaveAttribute("href", alpha.applicationUrl!);
+  await expect(
+    modal(page).getByText("Por indicar", { exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(search).toHaveValue("Frontend");
+  await page.getByRole("link", { name: "Configurar perfil" }).click();
+  await expect(page).toHaveURL(/\/inicio$/);
+});
+
+test("groups four-digit counts and expands the explanation for partial results", async ({
+  page,
+}) => {
+  const jobs = Array.from({ length: 1_653 }, (_, index) => ({
+    ...alpha,
+    id: `test-count-${index}`,
+  }));
+  await page.route("**/api/jobs?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = Number(params.get("cursor"));
+    const next = offset + Number(params.get("limit"));
+    return route.fulfill({
+      json: {
+        jobs: jobs.slice(offset, next),
+        nextCursor: next < jobs.length ? String(next) : null,
+      },
+    });
+  });
+  await page.route("**/api/temporary", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goto("/explorar");
+  await expect(
+    page.getByRole("heading", { name: "1 653 vagas na parte disponível" }),
+  ).toBeVisible();
+  await expect(page.getByText("Bons Empregos indisponível.")).toBeHidden();
+  await page.locator(".partial-catalog summary").press("Enter");
+  await expect(page.getByText("Bons Empregos indisponível.")).toBeVisible();
+});
+
 test("passes automated accessibility checks on critical journeys and traps focus in the editor", async ({
   page,
 }) => {
@@ -237,9 +311,8 @@ test("temporary results disappear in already open tabs and stay absent after a f
   );
   await second.reload();
   await failedReload;
-  await expect(
-    second.getByText("O Bons Empregos está temporariamente indisponível."),
-  ).toBeVisible();
+  await second.locator(".partial-catalog summary").click();
+  await expect(second.getByText("Bons Empregos indisponível.")).toBeVisible();
   await expect(visible(second)).toHaveCount(0);
 });
 

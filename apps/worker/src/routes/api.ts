@@ -7,13 +7,9 @@ import { geographicScope, isoDate, jobId } from "@entrevagas/shared";
 import { z } from "zod";
 import { getSources } from "../ingestion/sync";
 import { publicCache } from "./public-cache";
-import { bonsSnapshot } from "../ingestion/bons-cache";
-import {
-  getCatalogCounts,
-  getJob,
-  getJobs,
-  getRecentClosures,
-} from "../repositories/catalog";
+import { bonsRetryAfter, bonsSnapshot } from "../ingestion/bons-cache";
+import { readCatalogStatistics } from "../repositories/catalog-statistics";
+import { getJob, getJobs, getRecentClosures } from "../repositories/catalog";
 
 const paging = z
   .object({
@@ -134,7 +130,8 @@ api.get("/api/sources", (context) =>
     30,
     async () => {
       context.header("Cache-Control", "no-store");
-      const enabled = context.env.BONS_ENABLED !== "false";
+      const enabled =
+        context.env.BONS_ENABLED !== "false" && !!context.env.BONS_CACHE;
       return context.json({
         sources: await getSources(
           context.env.DB,
@@ -146,24 +143,16 @@ api.get("/api/sources", (context) =>
     },
   ),
 );
-api.get("/api/catalog", (context) =>
-  publicCache(
-    context,
-    context.env.PUBLIC_CATALOG_CACHE === "true" &&
-      context.env.BONS_ENABLED === "false",
-    30,
-    async () => {
-      context.header("Cache-Control", "no-store");
-      const jobs =
-        context.env.BONS_ENABLED === "false"
-          ? []
-          : (await bonsSnapshot(context.env.BONS_CACHE)).jobs;
-      return context.json(
-        await getCatalogCounts(context.env.DB, new Date().toISOString(), jobs),
-      );
-    },
-  ),
-);
+api.get("/api/catalog", async (context) => {
+  context.header("Cache-Control", "no-store");
+  const jobs =
+    context.env.BONS_ENABLED === "false"
+      ? []
+      : (await bonsSnapshot(context.env.BONS_CACHE)).jobs;
+  return context.json(
+    await readCatalogStatistics(context.env.DB, new Date().toISOString(), jobs),
+  );
+});
 api.get("/api/temporary", async (context) => {
   context.header("Cache-Control", "no-store");
   const enabled =
@@ -171,8 +160,17 @@ api.get("/api/temporary", async (context) => {
   const snapshot = enabled
     ? await bonsSnapshot(context.env.BONS_CACHE)
     : undefined;
-  if (enabled && !snapshot?.expiresAt)
+  if (
+    enabled &&
+    (!snapshot?.expiresAt || Date.parse(snapshot.expiresAt) <= Date.now())
+  ) {
+    context.header(
+      "Retry-After",
+      String(bonsRetryAfter(snapshot?.attempt ?? null)),
+    );
+    context.header("Access-Control-Expose-Headers", "Retry-After");
     return context.json({ error: "TEMPORARY_SOURCE_UNAVAILABLE" }, 503);
+  }
   return context.json({
     jobs: snapshot?.jobs ?? [],
     expiresAt: snapshot?.expiresAt ?? null,

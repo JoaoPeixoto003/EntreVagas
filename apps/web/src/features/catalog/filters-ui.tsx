@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import {
   categories,
   portugalDivisions,
@@ -96,7 +96,6 @@ export function CatalogToolbar({
     if (!sourcesMap.has(id)) sourcesMap.set(id, id);
   const sources = [...sourcesMap.entries()];
   const primary = [
-    ["Pesquisa", filters.query],
     [
       "Área",
       filters.category === "unknown" ? "Não especificada" : filters.category,
@@ -121,68 +120,7 @@ export function CatalogToolbar({
   ].filter(([, value]) => value);
   return (
     <>
-      {!saved && (
-        <fieldset className="geographic-toolbar">
-          <legend>Vagas em Portugal</legend>
-          <div className="geographic-controls">
-            <Field label="Distrito ou região autónoma">
-              <Select
-                all="Todo o país"
-                options={Object.keys(portugalDivisions)}
-                value={filters.district}
-                update={(district) =>
-                  setFilters({ ...filters, district, municipality: "" })
-                }
-              />
-            </Field>
-            <Field label="Concelho">
-              <select
-                disabled={!filters.district}
-                value={filters.municipality}
-                onChange={(event) =>
-                  setFilters({ ...filters, municipality: event.target.value })
-                }
-              >
-                <option value="">Todos os concelhos</option>
-                {(portugalDivisions[filters.district] ?? []).map((city) => (
-                  <option key={city}>{city}</option>
-                ))}
-              </select>
-            </Field>
-            <label className="scope-check">
-              <input
-                type="checkbox"
-                checked={filters.international}
-                onChange={(event) =>
-                  setFilters({
-                    ...filters,
-                    international: event.target.checked,
-                  })
-                }
-              />
-              Remoto internacional disponível em Portugal
-            </label>
-          </div>
-        </fieldset>
-      )}
       <div className="catalog-toolbar">
-        <label className="search-box">
-          <Search size={19} />
-          <span className="sr-only">
-            {saved ? "Pesquisar favoritos" : "Pesquisar vagas"}
-          </span>
-          <input
-            type="search"
-            value={filters.query}
-            maxLength={180}
-            placeholder={
-              saved ? "Pesquisar favoritos…" : "Função, empresa ou competência…"
-            }
-            onChange={(event) =>
-              setFilters({ ...filters, query: event.target.value })
-            }
-          />
-        </label>
         <label className="toolbar-select">
           <span className="sr-only">Área profissional</span>
           <Select
@@ -213,7 +151,54 @@ export function CatalogToolbar({
           Filtros{count ? ` (${count})` : ""}
         </Button>
       </div>
-      {count > 0 || primary.length > 0 || filters.states?.length ? (
+      {!saved && (
+        <fieldset className="geographic-toolbar">
+          <legend>Vagas em Portugal</legend>
+          <div className="geographic-controls">
+            <Field label="Distrito ou região autónoma">
+              <Select
+                all="Todo o país"
+                options={Object.keys(portugalDivisions)}
+                value={filters.district}
+                update={(district) =>
+                  setFilters({ ...filters, district, municipality: "" })
+                }
+              />
+            </Field>
+            <Field label="Concelho">
+              <select
+                disabled={!filters.district}
+                value={filters.municipality}
+                onChange={(event) =>
+                  setFilters({ ...filters, municipality: event.target.value })
+                }
+              >
+                <option value="">Todos</option>
+                {(portugalDivisions[filters.district] ?? []).map((city) => (
+                  <option key={city}>{city}</option>
+                ))}
+              </select>
+            </Field>
+            <label className="scope-check">
+              <input
+                type="checkbox"
+                checked={filters.international}
+                onChange={(event) =>
+                  setFilters({
+                    ...filters,
+                    international: event.target.checked,
+                  })
+                }
+              />
+              Remoto internacional disponível em Portugal
+            </label>
+          </div>
+        </fieldset>
+      )}
+      {count > 0 ||
+      primary.length > 0 ||
+      filters.states?.length ||
+      filters.query ? (
         <div className="filter-summary">
           <div className="active-catalog-filters" aria-label="Filtros ativos">
             {primary.map(([label, value]) => (
@@ -224,7 +209,6 @@ export function CatalogToolbar({
                 aria-label={`Remover filtro ${label}: ${value}`}
                 onClick={() => {
                   const reset: Record<string, Partial<Filters>> = {
-                    Pesquisa: { query: "" },
                     Área: { category: "" },
                     Localização: { district: "", municipality: "" },
                     Regime: { model: "" },
@@ -340,12 +324,7 @@ function AdvancedFilters({
     </Field>
   );
   return (
-    <Dialog
-      title="Filtros avançados"
-      description="Refina as oportunidades que aparecem na lista."
-      onClose={onClose}
-      trigger={trigger}
-    >
+    <Dialog title="Filtros avançados" onClose={onClose} trigger={trigger}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

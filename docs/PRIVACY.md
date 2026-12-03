@@ -4,7 +4,7 @@ Versão v1.0.0-rc.1 para aprovação do responsável.
 
 ## Responsável pelo tratamento
 
-**João Miguel Maneta Peixoto** é o responsável pelo tratamento no EntreVagas, um projeto pessoal, independente, gratuito e sem fins comerciais. Para questões de privacidade, pedidos de exercício de direitos ou remoção de anúncios, escreve para [entrevagas.contacto@gmail.com](mailto:entrevagas.contacto@gmail.com).
+**João Miguel Maneta Peixoto** é o responsável pelo tratamento no EntreVagas, um projeto pessoal, independente, gratuito e sem fins comerciais. Para questões de privacidade, pedidos de exercício de direitos ou remoção de anúncios, escreve para [contacto@entrevagas.app](mailto:contacto@entrevagas.app).
 
 ## Dados guardados no dispositivo
 
@@ -36,6 +36,6 @@ A Cloudflare e a Google podem tratar dados fora do Espaço Económico Europeu. O
 
 ## Direitos
 
-Podes pedir acesso, retificação, eliminação, limitação, oposição ou portabilidade, conforme aplicável. Usa o [contacto do projeto](mailto:entrevagas.contacto@gmail.com). Respondemos sem demora injustificada e no máximo um mês após receber o pedido. Se a complexidade ou o número de pedidos exigir, o prazo pode ser prorrogado até dois meses adicionais. Informamos da prorrogação e do motivo dentro do primeiro mês.
+Podes pedir acesso, retificação, eliminação, limitação, oposição ou portabilidade, conforme aplicável. Usa o [contacto do projeto](mailto:contacto@entrevagas.app). Respondemos sem demora injustificada e no máximo um mês após receber o pedido. Se a complexidade ou o número de pedidos exigir, o prazo pode ser prorrogado até dois meses adicionais. Informamos da prorrogação e do motivo dentro do primeiro mês.
 
 Se decidirmos não dar seguimento ao pedido, informamos do motivo no máximo um mês após a receção. Podes recorrer a tribunal ou apresentar reclamação à [Comissão Nacional de Proteção de Dados](https://www.cnpd.pt/cidadaos/participacoes/). [RGPD, artigo 12.º](https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=pt)

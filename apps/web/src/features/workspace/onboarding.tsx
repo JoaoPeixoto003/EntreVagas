@@ -24,10 +24,10 @@ const titles = [
   "O teu espaço está quase pronto.",
 ];
 const intros = [
-  "Escolhe as áreas e funções que queres explorar ou continua para veres o catálogo geral.",
-  "Acrescenta competências para melhorar as recomendações.",
-  "Preenche apenas o que for importante para ti.",
-  "Confirma o que escolheste. Podes alterar tudo mais tarde nas definições.",
+  "Escolhe as tuas áreas ou continua para veres todas as vagas.",
+  null,
+  "Todas as preferências são opcionais.",
+  "Podes rever estas escolhas nas definições.",
 ];
 
 export function Onboarding() {
@@ -73,7 +73,7 @@ export function Onboarding() {
         <h1 ref={heading} tabIndex={-1}>
           {titles[step]}
         </h1>
-        <p className="lead">{intros[step]}</p>
+        {intros[step] && <p className="lead">{intros[step]}</p>}
         <form
           onSubmit={(event) => {
             event.preventDefault();

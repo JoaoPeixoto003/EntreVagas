@@ -66,7 +66,6 @@ function ProfileSettings({
       <section className="settings-section">
         <div>
           <h2>Preferências de trabalho</h2>
-          <p>Indica o que é importante para a tua próxima oportunidade.</p>
         </div>
         <PreferenceFields values={preferences} update={setPreferences} />
         {error && (
@@ -86,12 +85,12 @@ function ProfileSettings({
 
 export function Settings({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const { profile, preferences } = useWorkspace();
+  const [nativeCursor, setNativeCursor] = useState(() =>
+    document.documentElement.hasAttribute("data-native-cursor"),
+  );
   return (
     <div className="settings">
-      <PageHeading
-        title="Definições"
-        intro="Gere o teu perfil, as preferências e os dados do teu espaço."
-      />
+      <PageHeading title="Definições" />
       {profile ? (
         <ProfileSettings
           key={JSON.stringify([profile, preferences])}
@@ -111,7 +110,6 @@ export function Settings({ theme }: { theme: ReturnType<typeof useTheme> }) {
       <section className="settings-section">
         <div>
           <h2>Aparência</h2>
-          <p>Escolhe o tema que preferes usar neste navegador.</p>
         </div>
         <div className="theme-field">
           <Field label="Tema">
@@ -125,12 +123,34 @@ export function Settings({ theme }: { theme: ReturnType<typeof useTheme> }) {
             </select>
           </Field>
         </div>
+        <label className="scope-check">
+          <input
+            type="checkbox"
+            checked={nativeCursor}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              setNativeCursor(checked);
+              document.documentElement.toggleAttribute(
+                "data-native-cursor",
+                checked,
+              );
+              try {
+                localStorage.setItem(
+                  "entrevagas-native-cursor",
+                  String(checked),
+                );
+              } catch {
+                // The cursor preference still applies in the current page.
+              }
+            }}
+          />
+          Usar cursor do sistema
+        </label>
       </section>
       <DataManagement />
       <section className="settings-section">
         <div>
           <h2>Fontes do catálogo</h2>
-          <p>Consulta a cobertura e o estado das atualizações.</p>
         </div>
         <div>
           <Button asChild variant="outline">

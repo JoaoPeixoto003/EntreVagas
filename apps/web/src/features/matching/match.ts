@@ -193,24 +193,30 @@ export function createMatcher(
         ),
       );
     let skillsMatch = false;
+    const listedSkills = [];
+    const mentionedSkills = [];
     if (skills.length) {
       const knownSkills = new Set(job.skills.map(normalizeText));
       const text = normalizeText(
         [job.title, job.descriptionExcerpt ?? ""].join(" "),
       );
-      const matching = skills.filter(
-        ({ terms, patterns }) =>
-          terms.some((term) => knownSkills.has(term)) ||
-          patterns.some((pattern) => pattern.test(text)),
-      );
-      skillsMatch = matching.length > 0;
+      for (const { skill, terms, patterns } of skills) {
+        if (terms.some((term) => knownSkills.has(term)))
+          listedSkills.push(skill);
+        else if (patterns.some((pattern) => pattern.test(text)))
+          mentionedSkills.push(skill);
+      }
+      const selectedMatches = listedSkills.length + mentionedSkills.length;
+      skillsMatch = selectedMatches > 0;
       evidence.push(
-        matching.length
+        skillsMatch
           ? {
               weight: weights.skills,
               outcome: "match",
-              relevance: matching.length / skills.length,
-              explanation: `Compatível com ${matching.length} de ${skills.length} competências (${matching.map(({ skill }) => skill).join(", ")}).`,
+              relevance:
+                (listedSkills.length + mentionedSkills.length * 0.5) /
+                skills.length,
+              explanation: `Identificadas ${selectedMatches} de ${skills.length} competências.`,
             }
           : item(
               weights.skills,
@@ -279,7 +285,10 @@ export function createMatcher(
     const coverage = total ? Math.round((100 * known) / total) : 0;
     const score =
       !excluded && comparable >= 2 && known >= 25 && coverage >= 60
-        ? Math.round((100 * relevance) / total)
+        ? Math.min(
+            relevance < total ? 99 : 100,
+            Math.round((100 * relevance) / total),
+          )
         : null;
     return {
       score,
@@ -292,6 +301,9 @@ export function createMatcher(
       categoryMatch,
       roleRequested: roles.length > 0,
       skillsMatch,
+      selectedSkills: skills.length,
+      listedSkills,
+      mentionedSkills,
       experienceMatch:
         !!preferences.experience && level === preferences.experience,
       experienceConflict:

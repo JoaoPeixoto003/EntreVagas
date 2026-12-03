@@ -78,3 +78,112 @@ O catálogo durável real da candidata usou 20 pedidos e 1 298 760 bytes gzip, c
 O host executava verificações concorrentes, pelo que estes tempos são observações locais e não permitem atribuir uma diferença ao código. As conclusões sobre tempo remoto, cache real, CPU e quotas permanecem pendentes. O tamanho do bundle inicial passou para aproximadamente 501 kB, 158 kB gzip. O Vite assinalou o limiar de 500 kB. O ficheiro de medições e capturas está em `artifacts/sprint5/final/`.
 
 O benchmark isolado da candidata mediu 209, 401 e 871 ms para ler os índices simulados de 10 mil, 25 mil e 50 mil vagas. Filtrar demorou 22, 42 e 116 ms. A primeira avaliação da afinidade demorou 120, 274 e 554 ms, e a repetição em cache 1,2, 2,5 e 6,6 ms. Os volumes sintéticos correram fora do catálogo. A descarga, validação e importação do snapshot real OkEmprego demoraram 10,97 s no total local. O ciclo Jobicy e Bons Empregos demorou 2,67 s. [Projeção e limites](FREE_TIER_VALIDATION.md)
+
+## Capacidade do Worker · 2 de dezembro de 2026
+
+### Evidência remota já recolhida
+
+O piloto funcional usou dois registos sintéticos, um elegível. Foram observadas quatro invocações do Worker, sem erros, com CPU p50 de 1,863 ms e p99 de 11,805 ms. O Pages teve 15 invocações, sem erros, com p99 de 2,834 ms. Não houve Error 1102 nas respostas observadas. As séries agregadas recolhidas não distinguem a rota, o máximo individual ou o custo de startup por invocação. Uma amostra de quatro aproxima o p99 do pior resultado e não permite atribuí-lo a uma rota ou fase. Inicialização do isolate, validação do pedido, materialização D1 e construção da resposta continuam hipóteses até medir por fase. [Piloto](CONTROLLED_TRIAL.md#resultado-técnico-do-piloto) · [Error 1102](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1102/)
+
+### Node.js e SQLite locais
+
+100 amostras por rota após aquecimento. Cada catálogo contém 10 000, 15 000 ou 50 000 vagas elegíveis, mais 2% encerradas. Existem vagas nacionais e internacionais, distritos, categorias, descrições opcionais, desempates de data e múltiplas referências. Os domínios dos dados são `example.invalid`. O ensaio usa migrações e repositórios reais. SQL inclui preparar, executar e materializar resultados; mapeamento é o tempo residual no repositório, e inclui parsing de JSON e custo da chamada. Construção mede compactação e cursor; serialização inclui `JSON.stringify` e criação de `Response`. A validação da última coluna é a descodificação compacta no cliente simulada no Node. Fica fora do total. Todas as durações são em ms e de parede. O SQL local não representa CPU remota nem leituras faturáveis.
+
+|  Vagas | Rota                 |    Total p50 / p95 / p99 / máximo | SQL p50 | Mapeamento p50 | Construção p50 | Serialização p50 | Cliente p50 |
+| -----: | -------------------- | --------------------------------: | ------: | -------------: | -------------: | ---------------: | ----------: |
+| 10 000 | `compact-200`        |         3,07 / 3,71 / 4,43 / 4,44 |    1,96 |           0,68 |           0,06 |             0,35 |        2,17 |
+| 10 000 | `compact-500-middle` |         5,94 / 7,77 / 7,91 / 8,86 |    3,40 |           1,59 |           0,10 |             0,78 |        5,15 |
+| 10 000 | `compact-500-tail`   |         5,67 / 6,88 / 7,24 / 7,72 |    3,44 |           1,30 |           0,06 |             0,78 |        4,45 |
+| 10 000 | `index-500`          |         6,88 / 8,15 / 8,69 / 9,62 |    3,94 |           1,62 |           0,01 |             1,21 |        0,00 |
+| 10 000 | `detail`             |         0,23 / 0,37 / 0,48 / 0,54 |    0,17 |           0,02 |           0,00 |             0,04 |        0,00 |
+| 10 000 | `catalog`            |     29,50 / 31,46 / 33,87 / 34,66 |   29,35 |           0,06 |           0,00 |             0,09 |        0,00 |
+| 15 000 | `compact-200`        |         3,23 / 4,47 / 5,59 / 5,89 |    2,07 |           0,69 |           0,06 |             0,39 |        2,18 |
+| 15 000 | `compact-500-middle` |         5,99 / 7,13 / 7,52 / 7,69 |    3,41 |           1,58 |           0,10 |             0,90 |        5,23 |
+| 15 000 | `compact-500-tail`   |         5,54 / 6,95 / 7,81 / 8,27 |    3,31 |           1,29 |           0,06 |             0,82 |        4,46 |
+| 15 000 | `index-500`          |        6,86 / 8,34 / 9,54 / 10,22 |    3,97 |           1,64 |           0,01 |             1,17 |        0,00 |
+| 15 000 | `detail`             |         0,23 / 0,36 / 0,39 / 0,40 |    0,18 |           0,02 |           0,00 |             0,04 |        0,00 |
+| 15 000 | `catalog`            |     44,97 / 49,92 / 53,97 / 57,80 |   44,84 |           0,05 |           0,00 |             0,08 |        0,00 |
+| 50 000 | `compact-200`        |         3,27 / 4,44 / 5,29 / 5,65 |    2,11 |           0,69 |           0,07 |             0,38 |        2,19 |
+| 50 000 | `compact-500-middle` |         6,06 / 7,52 / 7,91 / 8,44 |    3,44 |           1,59 |           0,10 |             0,81 |        5,21 |
+| 50 000 | `compact-500-tail`   |         5,45 / 6,73 / 7,02 / 8,87 |    3,28 |           1,29 |           0,06 |             0,74 |        4,43 |
+| 50 000 | `index-500`          |         6,97 / 8,50 / 9,12 / 9,46 |    4,16 |           1,65 |           0,01 |             1,08 |        0,00 |
+| 50 000 | `detail`             |         0,23 / 0,37 / 0,50 / 1,34 |    0,18 |           0,02 |           0,00 |             0,03 |        0,00 |
+| 50 000 | `catalog`            | 148,12 / 154,17 / 162,26 / 171,91 |  147,98 |           0,05 |           0,00 |             0,07 |        0,00 |
+
+A paginação por cursor lê páginas limitadas e manteve medianas semelhantes nos três volumes. O p99 local a 50 000 foi 7,91 ms no compacto de 500 a meio do catálogo e 9,12 ms no índice completo de 500. `/api/catalog` cresceu de 29,50 a 148,12 ms na mediana. A agregação SQL materializa as vagas elegíveis, extrai os atributos JSON e agrupa por distrito e categoria. Esta consulta devolve uma linha, mas o trabalho cresce com o catálogo. A primeira página inclui ainda uma consulta independente para encerramentos. O detalhe usa a chave primária e teve p99 de 0,50 ms a 50 000.
+
+Foram comparadas duas variantes de construção do objeto de resposta. A primeira usou atribuição agregada e a segunda escreveu diretamente no objeto descodificado. A escrita direta baixou a mediana do mapeamento no índice de 500 a 50 000 de 1,65 para 1,55 ms, mas o p99 total nessa amostra subiu de 9,12 para 11,45 ms. A mediana do SQL do agregado permaneceu praticamente igual. As variantes foram retiradas por falta de ganho consistente na cauda. A consulta de contagens continua a ser o primeiro candidato a investigar no D1 remoto. O piloto desativa a cache interna de catálogo, e a eventual redução de leituras com a cache de 30 segundos da configuração de produção continua uma projeção.
+
+[Benchmark por fase](../scripts/benchmark-worker-catalog.ts) · [Benchmark do runtime local](../scripts/benchmark-worker-runtime.mjs)
+
+### API HTTP em workerd local
+
+O runtime executou as rotas reais com D1 emulado. Usou 25 amostras sequenciais por rota e seis rondas paralelas de quatro pedidos. As células das rotas são p50 / p95 / p99 / máximo. As rondas mistas apresentam p50 / p95 / máximo. Em ms de parede, incluindo transporte local, SQLite e leitura do JSON. Com 25 amostras, o estimador p99 coincide com o máximo. Nenhuma destas durações é CPU de borda.
+
+|  Vagas |                  Compacto 200 |         Compacto 500 seguinte |                   Detalhe |                          Agregado |                 Misto ×4 |
+| -----: | ----------------------------: | ----------------------------: | ------------------------: | --------------------------------: | -----------------------: |
+| 10 000 |  9,16 / 13,18 / 19,59 / 19,59 | 14,83 / 16,52 / 17,65 / 17,65 | 2,13 / 2,92 / 3,38 / 3,38 |     33,62 / 35,00 / 37,72 / 37,72 |    54,15 / 58,61 / 59,03 |
+| 15 000 | 10,65 / 15,98 / 16,82 / 16,82 | 16,81 / 24,33 / 37,88 / 37,88 | 2,44 / 3,36 / 4,97 / 4,97 |     51,73 / 67,65 / 71,27 / 71,27 |    70,33 / 74,88 / 76,97 |
+| 50 000 |  9,72 / 11,37 / 22,00 / 22,00 | 15,18 / 17,91 / 20,12 / 20,12 | 1,67 / 2,44 / 2,65 / 2,65 | 155,99 / 165,82 / 174,79 / 174,79 | 178,79 / 188,02 / 189,35 |
+
+Num controlo workerd separado, sem binding D1, 100 pedidos por rota mediram o middleware e a resposta de validação. `/api/health` teve p50/p95/p99/máximo de 1,21/1,93/2,65/3,71 ms. O limite 501 foi recusado com 400 em 1,08/1,75/3,29/5,20 ms. Um cursor com data inválida foi recusado com 400 em 1,19/1,81/2,43/3,30 ms. Estes tempos incluem o transporte do emulador.
+
+A diferença do misto a 50 000 mostra a espera quando as leituras incluem o agregado. Não representa a mesma distribuição de latência de uma execução Cloudflare. As rondas usaram memória isolada, sem serviços remotos.
+
+Para reproduzir os dois perfis locais:
+
+```bash
+mkdir -p artifacts/worker-benchmark
+./node_modules/.bin/tsx scripts/benchmark-worker-catalog.ts
+for size in 10000 15000 50000; do
+  ./node_modules/.bin/tsx scripts/benchmark-worker-catalog.ts --sql "$size" "artifacts/worker-benchmark/catalog-$size.sql"
+done
+npm run build -w @entrevagas/worker
+node scripts/benchmark-worker-runtime.mjs
+```
+
+A opção `--sql` cria apenas ficheiros novos. Usar um diretório de artefactos limpo para repetir. Os ficheiros contêm `INSERT` de dados sintéticos e destinam-se a uma base de ensaio migrada.
+
+**Resultado da fase local inicial.** Lint, TypeScript, build, 94 Vitest e 42 Playwright passaram. A execução Playwright isolada emitiu avisos de proxy local para pedidos sem mock em `/api/removals`. Nenhuma suite funcional falhou.
+
+### Verificação de escritas de sincronização
+
+O ensaio workerd de regressão usou as migrações vigentes e registou atualizações nas tabelas `jobs` e `job_sources`. A ingestão da mesma página com data posterior e a publicação de novo snapshot com conteúdo idêntico produziram zero atualizações nessas tabelas. A publicação com título diferente produziu uma atualização e devolveu o título novo. Passaram lint, TypeScript e 95 Vitest, incluindo o novo teste.
+
+O importador OkEmprego também tem um caminho curto para igual data de geração e digest, no qual atualiza apenas o estado da fonte. Um snapshot novo ainda pode escrever dados temporários de staging e metadados. As verificações de frescura podem escrever timestamps e mudanças de estado. Assim, evitar reescrever anúncios inalterados reduz a quota, mas não significa que uma sincronização completa tenha zero escritas.
+
+### Investigação remota do agregado
+
+Na janela de 2 de dezembro, a consulta SQL usada por `/api/catalog` foi executada diretamente no D1 com 9 001 vagas elegíveis e sem dados temporários. O D1 devolveu o agregado em 145,387 ms de SQL, com 62 880 linhas lidas e zero escritas. Esta medição administrativa é separada das janelas HTTP e não mede CPU do Worker nem latência do endpoint. A leitura inclui o trabalho das consultas de elegibilidade e das agregações, apesar de a resposta ter uma única linha. À taxa observada, 79 chamadas frias já representam 4 967 520 linhas, antes da paginação e das outras rotas. É uma projeção sem cache e com o mesmo catálogo.
+
+Ao recuperar a série do piloto mínimo, a Cloudflare confirmou quatro respostas HTTP 200 no Worker e zero erros. A CPU p50 foi 1,863 ms, p95/p99/máximo 11,805 ms. A CPU de arranque do isolate teve máximo de 117,914 ms numa métrica separada. Isto confirma arranque nesse intervalo, mas não permite atribuir o máximo de execução a uma rota ou à mesma invocação.
+
+### Estatísticas pré-calculadas
+
+| Medição                                                    |      Antes |   Depois |
+| ---------------------------------------------------------- | ---------: | -------: |
+| Linhas lidas no D1 remoto, com 9 001 vagas elegíveis       |     62 880 |        1 |
+| Tempo SQL no D1 remoto                                     | 145,387 ms | 0,221 ms |
+| Latência HTTP workerd local, p50 com 10 000 vagas          |   33,62 ms |  3,00 ms |
+| Latência HTTP workerd local, p95 com 10 000 vagas          |   35,00 ms |  3,58 ms |
+| Latência HTTP workerd local, p99 e máximo com 10 000 vagas |   37,72 ms |  4,10 ms |
+
+O D1 remoto devolveu os mesmos totais e grupos e zero escritas por consulta. Os valores SQL são observações únicas de cada versão. As rondas HTTP locais usaram 25 pedidos por rota. A rota executa a leitura normal de um registo enquanto não há expirações a contabilizar nem vagas temporárias. Em caso de expiração, lê apenas os registos do intervalo expirado, os candidatos a deduplicação afetados e as empresas necessárias ao ajuste. Bons Empregos continua temporário, com `no-store` e sem gravação dos anúncios ou das suas contribuições nas tabelas de estatísticas.
+
+A publicação ocorre no mesmo lote que a atualização do catálogo. A primeira publicação em workerd com 10 000 vagas consumiu 122 867 leituras e 2 404 escritas, fora do percurso HTTP. Novas publicações dependem das mudanças de elegibilidade, dos dados dos anúncios e da próxima expiração. A verificação de anúncios inalterados continua a evitar reescritas. Passaram lint, TypeScript, build do Worker e 97 Vitest. Os testes direcionados cobrem equivalência das contagens, rollback, retirada, expiração, substituição de duplicados e contagem de empresas quando há ofertas temporárias.
+
+A sonda de 425 pedidos foi cancelada. O ensaio remoto foi limitado à consulta SQL da versão candidata, seguido de Time Travel e reconfirmação do Access. Ficam por medir CPU por rota, Error 1102 e custos de publicação recorrente com o novo Worker num piloto autorizado. A melhoria de leituras resolve o estrangulamento principal identificado em `/api/catalog`. A sustentabilidade de todas as rotas no plano Free continua pendente. [Janela remota e quotas](FREE_TIER_VALIDATION.md#pré-verificação-e-carga-remota)
+
+## Ensaio remoto final
+
+A versão otimizada foi publicada temporariamente no Worker privado existente, com 8 001 vagas sintéticas ativas, `0008_catalog_statistics.sql` aplicada e Cloudflare Access no frontend. O teste administrativo do agregado leu uma linha, escreveu zero e demorou 0,144 ms de SQL. Nenhum dado de API de origem entrou no piloto. A cache pública e Bons Empregos permaneceram desativados.
+
+O custo incremental foi medido separadamente em workerd local, com o mesmo volume sintético e 25 anúncios por página. Os contadores abaixo cobrem a persistência e publicação de estatísticas. O custo de chamadas de origem, cursor, estado e verificação de validade fica fora da medição.
+
+| Operação | Leituras D1 | Escritas D1 |
+| --- | ---: | ---: |
+| 25 anúncios novos | 127 379 | 303 |
+| Mesma página, sem alterações | 376 | 0 |
+| Uma alteração de conteúdo | 127 577 | 6 |
+
+Depois de inserir os 25 anúncios, a repetição preservou os identificadores e registou 25 duplicados. As três operações envolveram 53 instruções SQL em três chamadas ao D1, duas leituras e um lote atómico de 51 instruções. A Cloudflare publica um limite Free de 50 queries por invocação. A medição local deixa por confirmar como o limite se aplica ao lote no runtime remoto e qual a margem para o ciclo completo. [Limites D1](https://developers.cloudflare.com/d1/platform/limits/) · [Lotes D1](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)

@@ -11,6 +11,7 @@ import {
   stableId,
 } from "../deduplication/identity";
 import type { SourcePage } from "../sources/contracts";
+import { publishCatalogStatisticsSql } from "./catalog-statistics";
 
 type CatalogRow = {
   id: string;
@@ -217,7 +218,8 @@ export async function persistPage(
         ),
     );
   }
-  if (statements.length) await db.batch(statements);
+  if (statements.length)
+    await db.batch([...statements, db.prepare(publishCatalogStatisticsSql)]);
   return counts;
 }
 
@@ -225,15 +227,16 @@ export async function verificationIds(
   db: D1Database,
   source: string,
   cutoff: string,
+  limit = 30,
 ) {
   const { results } = await db
     .prepare(
       `
     SELECT external_id FROM job_sources WHERE source_id = ? AND status = 'ACTIVE' AND checked_at < ?
-    ORDER BY checked_at, external_id LIMIT 30
+    ORDER BY checked_at, external_id LIMIT ?
   `,
     )
-    .bind(source, cutoff)
+    .bind(source, cutoff, limit)
     .all<{ external_id: string }>();
   return results.map((row) => row.external_id);
 }
@@ -270,7 +273,8 @@ export async function persistVerification(
         .bind(now, source, id),
     ];
   });
-  if (statements.length) await db.batch(statements);
+  if (statements.length)
+    await db.batch([...statements, db.prepare(publishCatalogStatisticsSql)]);
 }
 
 const projection = `j.*, (

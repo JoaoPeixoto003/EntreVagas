@@ -5,15 +5,10 @@ import {
   portugueseLocationLabel,
 } from "@entrevagas/shared";
 import type { WorkspaceSnapshot } from "../../storage/opportunity";
-import {
-  Heart,
-  MapPin,
-  BriefcaseBusiness,
-  Clock3,
-  ChevronRight,
-} from "lucide-react";
+import { Heart, ChevronRight } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { formatDate } from "../../components/ui/page";
+import { useWorkspace } from "../../storage/context";
 import { useJobActions } from "./use-job-actions";
 import { useCatalog } from "./context";
 import {
@@ -21,6 +16,7 @@ import {
   persistentJobReference,
 } from "../../storage/job-reference";
 import type { JobEntry } from "./job-entry";
+import { CompanyMark, JobIdentity } from "./job-identity";
 
 export type Selection = { snapshot: WorkspaceSnapshot; trigger: HTMLElement };
 
@@ -50,6 +46,7 @@ function JobRow({
   const { snapshot, job, match } = item;
   const manual = snapshot.id.startsWith("manual-");
   const actions = useJobActions(snapshot);
+  const { profile } = useWorkspace();
   const safeSelection = isTemporaryReference(snapshot)
     ? persistentJobReference(snapshot)
     : snapshot;
@@ -58,20 +55,11 @@ function JobRow({
   const catalog = useCatalog();
   const unavailable =
     !job && catalog.loaded && !catalog.more && !catalog.failed && !catalog.busy;
-  const initials = snapshot.companyName
-    .split(/\s+/)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
   return (
     <li className="job-row">
-      <span className="company-mark" aria-hidden="true">
-        {initials}
-      </span>
+      <CompanyMark name={snapshot.companyName} />
       <div className="job-row-main">
-        <h3>
+        <JobIdentity company={snapshot.companyName}>
           <button
             type="button"
             onClick={(event) =>
@@ -80,12 +68,10 @@ function JobRow({
           >
             {snapshot.title}
           </button>
-        </h3>
-        <p className="company-name">{snapshot.companyName}</p>
+        </JobIdentity>
         <div className="job-meta">
           {!manual && (
             <span>
-              <MapPin size={14} />
               {international
                 ? internationalRemoteLabel
                 : job?.country === "PT"
@@ -93,22 +79,16 @@ function JobRow({
                   : (job?.locationLabel ?? "Localização por indicar")}
             </span>
           )}
-          {!international && job?.workModel && (
-            <span>
-              <BriefcaseBusiness size={14} />
-              {job.workModel}
-            </span>
-          )}
+          {!international && job?.workModel && <span>{job.workModel}</span>}
           {job && geographicScope(job) === "UNKNOWN" && (
             <span className="geo-label">
               {eligibility[job.geographicEligibility]}
             </span>
           )}
           {job?.publishedAt && (
-            <span>
-              <Clock3 size={14} />
+            <time dateTime={job.publishedAt}>
               {formatDate(job.publishedAt)}
-            </span>
+            </time>
           )}
           {manual ? (
             <span>Adicionada manualmente</span>
@@ -167,20 +147,27 @@ function JobRow({
             data-qualified={match.coverage < 100}
             title={`Cobertura da informação: ${match.coverage}%`}
           >
-            {match.score}% de afinidade
+            {match.score}% de afinidade estimada
           </span>
         ) : null}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={
-            actions.favorite ? "Remover dos favoritos" : "Guardar nos favoritos"
-          }
-          aria-pressed={actions.favorite}
-          onClick={actions.toggle}
-        >
-          <Heart size={19} fill={actions.favorite ? "currentColor" : "none"} />
-        </Button>
+        {profile && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={
+              actions.favorite
+                ? "Remover dos favoritos"
+                : "Guardar nos favoritos"
+            }
+            aria-pressed={actions.favorite}
+            onClick={actions.toggle}
+          >
+            <Heart
+              size={19}
+              fill={actions.favorite ? "currentColor" : "none"}
+            />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"

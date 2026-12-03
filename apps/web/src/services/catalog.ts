@@ -9,6 +9,15 @@ import {
   temporaryCatalog,
 } from "@entrevagas/shared";
 
+export class CatalogHttpError extends Error {
+  constructor(
+    status: number,
+    public readonly retryAfterMs: number | undefined,
+  ) {
+    super(`Catálogo indisponível (HTTP ${status})`);
+  }
+}
+
 export async function requestJson(
   path: string,
   signal?: AbortSignal,
@@ -23,8 +32,20 @@ export async function requestJson(
     referrerPolicy: "no-referrer",
     redirect: "error",
   });
-  if (!response.ok)
-    throw new Error(`Catálogo indisponível (HTTP ${response.status})`);
+  if (!response.ok) {
+    const header = response.headers.get("Retry-After")?.trim();
+    const delay = header
+      ? /^\d+$/.test(header)
+        ? Number(header) * 1000
+        : Date.parse(header) - Date.now()
+      : NaN;
+    throw new CatalogHttpError(
+      response.status,
+      Number.isFinite(delay)
+        ? Math.min(Math.max(delay, 0), 2_147_483_647)
+        : undefined,
+    );
+  }
   return response.json() as Promise<unknown>;
 }
 
@@ -50,15 +71,13 @@ export async function getJobDetails(id: string, signal: AbortSignal) {
     await requestJson("/api/jobs/" + encodeURIComponent(id), signal),
   );
 }
-export async function getSourceInfo(signal: AbortSignal) {
-  const [sources, stats] = await Promise.all([
-    requestJson("/api/sources", signal),
-    requestJson("/api/catalog", signal),
-  ]);
-  return {
-    ...sourcesResponse.parse(sources),
-    stats: catalogStats.parse(stats),
-  };
+export async function getSourceStatuses(signal: AbortSignal) {
+  return sourcesResponse.parse(await requestJson("/api/sources", signal))
+    .sources;
+}
+
+export async function getCatalogStats(signal: AbortSignal) {
+  return catalogStats.parse(await requestJson("/api/catalog", signal));
 }
 
 const removalList = z.object({ ids: z.array(jobId) });

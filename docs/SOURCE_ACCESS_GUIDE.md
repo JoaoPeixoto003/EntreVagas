@@ -1,11 +1,11 @@
 # Acesso a fontes de emprego
 
-Revisto no Sprint 4 em 1 de dezembro de 2026. A [matriz de conformidade](SOURCE_COMPLIANCE.md) cobre as fontes existentes. As [minutas](SOURCE_ACCESS_REQUESTS.md) destinam-se ao proprietário do projeto.
+Atualizado em 3 de dezembro de 2026. A [matriz de conformidade](SOURCE_COMPLIANCE.md) cobre as fontes existentes. As [minutas](SOURCE_ACCESS_REQUESTS.md) destinam-se ao proprietário do projeto.
 
 | Fonte                             | Estado                                          | Registo, canal e ação do proprietário                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Jooble Portugal                   | Aguarda URL público confirmado                  | Iniciar o pedido no [portal de API português](https://pt.jooble.org/api/about) quando houver endereço público confirmado. Confirmar retenção e utilização com o [suporte](https://help.jooble.org/en/support/tickets/new).                                                                                                                                                                                                                     |
-| ITJobs                            | Pedido tratado pelo proprietário                | Aguardar condições de reutilização e disponibilização segura das credenciais. [API oficial](https://www.itjobs.pt/api/)                                                                                                                                                                                                                                                                                                                        |
+| Jooble Portugal                   | Chave obtida, apenas ensaio local               | Confirmar condições de cache, persistência e distribuição junto do [suporte](https://help.jooble.org/en/support/tickets/new).                                                                                                                                                                                                                                                                                                                  |
+| ITJobs                            | Cache autorizada em 02/12/2026                  | Configurar a chave local e validar a sincronização incremental. Conservar a autorização escrita no arquivo privado do projeto. [API oficial](https://www.itjobs.pt/api/)                                                                                                                                                                                                                                                                       |
 | BEP                               | Pedido enviado                                  | Aguardar resposta da DGAEP sobre o canal autorizado e a reutilização. [Contacto oficial](https://www.bep.gov.pt/pages/GestorConteudo/VersaoDois/ContactsShow.aspx?d=noCookie)                                                                                                                                                                                                                                                                  |
 | IEFP                              | Contacto institucional pendente                 | Solicitar um canal autorizado via [e-Balcão](https://iefponline.iefp.pt/IEFP/contactos2.jsp).                                                                                                                                                                                                                                                                                                                                                  |
 | Remote OK                         | Aguarda confirmação técnica e de retenção       | O feed [JSON](https://remoteok.com/api) é gratuito e sem chave. A [FAQ oficial](https://remoteok.com/faq) confirma a utilização por agregadores com atribuição e ligação canónica. Usar o contacto publicado na FAQ para confirmar cache, retenção e limites, além de uma fonte de elegibilidade explícita.                                                                                                                                    |
@@ -14,38 +14,53 @@ Revisto no Sprint 4 em 1 de dezembro de 2026. A [matriz de conformidade](SOURCE_
 
 ## Quotas, armazenamento e ativação
 
-- **Jooble Portugal.** POST no domínio regional, com chave e paginação. A documentação indica 100 pedidos por dia e chave regional no plano gratuito, com reposição à meia-noite UTC. A implementação prepara no máximo 24 chamadas de página por dia antes de repetições limitadas. Falta autorização escrita para conservar metadados e apresentar uma pesquisa independente. Manter a atribuição e ligação devolvida em cada resposta. [Documentação REST](https://help.jooble.org/en/support/solutions/articles/60001448238)
-- **ITJobs.** GET autenticado por parâmetro `api_key` com `limit` e `page`. A adaptação usa páginas de 25. A documentação consultada não fixa a quota de leitura, o prazo de cache ou a redistribuição pretendida. Confirmar estes três pontos com o titular antes de usar a chave. [Documentação de empregos](https://www.itjobs.pt/api/docs/job)
+- **Jooble Portugal.** POST no domínio regional, com chave e paginação. O limite é de 100 pedidos por dia UTC. O ensaio admite dois pedidos por execução e quatro por dia UTC neste workspace, sem repetição de transporte, agendamento, cache de anúncios ou publicação. Só emite contagens e guarda marcadores de quota. [Documentação REST](https://help.jooble.org/pt-PT/support/solutions/articles/60001448238-documentac%C3%A3o-da-api-rest)
+- **ITJobs.** GET autenticado por parâmetro `api_key`. A autorização escrita recebida pelo proprietário em 02/12/2026 permite cache das listas e anúncios com uso razoável, atribuição e ligação original. Usa uma página de até 25 por ciclo de pelo menos quatro horas, alternando entre retomar o cursor e voltar à primeira página. Verifica no máximo uma referência antiga via GET de detalhe por ciclo. O limite público de pedidos não está indicado. [Documentação de empregos](https://www.itjobs.pt/api/docs/job)
 - **BEP e IEFP.** Ainda sem credenciais, limites ou esquema atribuídos ao projeto. A [Lei n.º 68/2021](https://diariodarepublica.pt/dr/detalhe/lei/68-2021-170221042) estabelece o enquadramento de reutilização. Pedir a licença e procedimento aplicável aos anúncios concretos. Os conjuntos de emprego do IEFP encontrados no [catálogo de dados abertos](https://dados.gov.pt/pt/datasets/?tag=ofertas) são estatísticas, sem um feed confirmado de anúncios individuais.
 - **Remote OK.** Atribuir pelo nome e ligar diretamente ao anúncio sem `nofollow`. A leitura local confirmou o formato do feed, mas a amostra de 100 anúncios teve zero elegíveis para Portugal. Os termos consultados deixam cache, retenção e cadência por confirmar. [Ensaio e condições](REMOTE_OK.md)
 
-Depois de obter autorização escrita, registar a sua vigência, os campos permitidos, o prazo de retenção e os limites na matriz. Definir `JOOBLE_API_KEY` ou `ITJOBS_API_KEY` em `apps/worker/.dev.vars`, fora do Git. As chaves só existem no Worker. A presença de um segredo não ativa uma fonte. Para ITJobs e Jooble, configurar a autorização e a cadência documentadas abaixo e validar localmente quotas, deduplicação, frescura e atribuição.
-
-Numa futura publicação aprovada, os nomes dos segredos mantêm-se. Correr `npx wrangler secret put JOOBLE_API_KEY` ou `npx wrangler secret put ITJOBS_API_KEY` na pasta do Worker já configurado para o ambiente e a conta corretos. O sprint usa D1 e Wrangler locais. [Gestão de segredos no Cloudflare Workers](https://developers.cloudflare.com/workers/configuration/secrets/)
-
 Antes de ativar o Bons Empregos num ensaio remoto, verificar a renovação com cache vazia, falha de upstream, perda da memória do objeto e expiração dentro de separadores abertos. O catálogo pode continuar com cobertura parcial durante estas falhas. O procedimento define como medir CPU e cadência gratuitas sem partilhar metadados temporários em cache de borda. [Procedimento de publicação](DEPLOYMENT_RUNBOOK.md)
 
-## Ativação local mediante autorização
+## Credenciais e ensaios locais
 
-A documentação de 1 de dezembro confirma o GET `https://api.itjobs.pt/job/list.json` com `api_key`, `page` e `limit`, e o POST regional `https://pt.jooble.org/api/{key}` com `page` e `ResultOnPage`. O limite conhecido da Jooble é 100 pedidos por dia UTC por chave. A documentação pública do ITJobs não especifica quota de leitura, por isso o intervalo precisa de confirmação com a fonte. Ambas usam páginas de 25, IDs numéricos da fonte, checkpoints e deduplicação D1. [ITJobs API](https://www.itjobs.pt/api/docs/job) · [Jooble REST API](https://help.jooble.org/pt-PT/support/solutions/articles/60001448238-documentac%C3%A3o-da-api-rest)
-
-Com autorização escrita para **redistribuição pública e retenção persistente dos metadados factuais em D1**, guarda apenas no ficheiro ignorado `apps/worker/.dev.vars`:
-
-| Fonte           | Variáveis do Worker              | Intervalo mínimo                                                                                                                                                                                                           |
-| --------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ITJobs          | Pedido tratado pelo proprietário | Aguardar condições de reutilização e disponibilização segura das credenciais. [API oficial](https://www.itjobs.pt/api/)                                                                                                    |
-| Jooble Portugal | Aguarda URL público confirmado   | Iniciar o pedido no [portal de API português](https://pt.jooble.org/api/about) quando houver endereço público confirmado. Confirmar retenção e utilização com o [suporte](https://help.jooble.org/en/support/tickets/new). |
-
-A referência identifica o registo privado da aprovação. Usar uma referência interna sem dados pessoais. Confirmar também atribuição, links e condições dos metadados. Uma tentativa pode ter uma repetição de transporte, pelo que a quota do ITJobs deve acomodar o dobro das páginas programadas. Se o fornecedor exigir uma política de eliminação física específica, homologar a implementação dessa regra antes de preencher a referência de autorização. A retirada de autorização requer suspender ingestão e remover as referências e metadados abrangidos segundo o procedimento de publicação.
-
-Reinicia o Worker local com `npm run dev -w @entrevagas/worker`. Os comandos abaixo simulam apenas a tarefa indicada. O bloqueio por intervalo no D1 também se aplica à simulação.
+A partir da raiz do projeto:
 
 ```bash
-curl -fsS 'http://127.0.0.1:8787/__scheduled?cron=31%20%2A%20%2A%20%2A%20%2A'
-curl -fsS 'http://127.0.0.1:8787/__scheduled?cron=43%20%2A%20%2A%20%2A%20%2A'
+umask 077
+touch apps/worker/.dev.vars
+chmod 600 apps/worker/.dev.vars
+nano apps/worker/.dev.vars
+```
+
+Guardar as chaves nas variáveis `ITJOBS_API_KEY` e `JOOBLE_API_KEY`, uma por linha no formato `NOME=valor`. O ficheiro está ignorado pelo Git. Manter as chaves fora do histórico da consola, da conversa e de variáveis `VITE_*`. As APIs recebem a credencial pelo URL segundo os contratos oficiais. Evitar logs de URLs de subpedidos, dumps de respostas e modo de depuração ao testar.
+
+**ITJobs.** No mesmo ficheiro, associar a referência privada à autorização e definir a cadência. Para este ensaio local, usar `ITJOBS_APPROVAL_REF=2026-12-02-local-cache` e `ITJOBS_INTERVAL_MINUTES=240`. O Worker aplica as migrações locais no arranque. Simular somente o ciclo ITJobs. Os pedidos seguintes respeitam a janela já registada no D1.
+
+```bash
+WRANGLER_LOG=warn npm run dev -w @entrevagas/worker
+```
+
+Noutro terminal:
+
+```bash
+curl -fsS 'http://127.0.0.1:8787/__scheduled?cron=31%20%2A%2F4%20%2A%20%2A%20%2A'
 curl -fsS 'http://127.0.0.1:8787/api/sources'
 ```
 
-O primeiro horário é ITJobs e o segundo Jooble. Após uma execução bem-sucedida confirmar contagens, estados e atribuição. Para agendamento mais tarde, registar o horário autorizado na configuração do Worker do ambiente aprovado. Durante esta revisão, ambos continuaram pendentes e as verificações de paginação, geografia e deduplicação usaram dados isolados.
+Na página Fontes, a ITJobs passa a ativa após uma sincronização com sucesso. A aplicação conserva metadados normalizados, atribuição e ligação do anúncio. A paginação é por posição e não prova a retirada de uma vaga. A fonte confirma encerramentos na consulta individual ou através da expiração fornecida. Para a abertura pública, validar o alcance concreto da autorização em relação aos endpoints do EntreVagas.
+
+**Jooble.** Executar `npm run probe:jooble`. O segundo pedido é a página seguinte, se disponível, ou outra consulta de teste. Os marcadores em `artifacts/source-integration/jooble/` registam apenas os pedidos reservados por dia UTC. A aquisição da chave não ativa a publicação.
+
+Na validação autenticada de 3 de dezembro, a ITJobs devolveu `Invalid API key` no corpo de uma resposta HTTP 200. O ciclo foi registado como falhado e não recolheu vagas. A Jooble aceitou a chave portuguesa. As duas páginas iniciais devolveram 50 registos com identificadores que excedem a precisão numérica de JavaScript. Depois de preservar os IDs diretamente do JSON, a última chamada autorizada validou 25 vagas elegíveis e únicas, sem rejeições. Incluindo o pedido de diagnóstico, foram usados os quatro pedidos disponíveis no ensaio desse dia. A repetição da paginação com IDs de 64 bits foi validada por teste local.
+
+Com a chave ITJobs substituída, a API aceitou a consulta e indicou 705 vagas no total da origem. A primeira página de 25 foi sincronizada em D1 local com 25 novas, 25 elegíveis, zero duplicadas e zero rejeitadas. A fonte passou a ativa no ambiente local e guardou o cursor da página 2.
+
+### Impacto estimado no Cloudflare Free
+
+ITJobs admite até seis ciclos diários no intervalo de quatro horas, com até 150 posições de lista e seis verificações individuais. São até 12 chamadas de origem por dia sem falhas, ou 24 com a repetição de transporte existente. Os lotes D1 contam como uma consulta por invocação. A migração 0008 publica as estatísticas no lote das alterações e a leitura normal de `/api/catalog` continua a custar uma linha D1. Com um catálogo de 10 mil vagas e a referência local de cerca de 123 mil leituras por republicação, seis a doze republicações representariam cerca de 0,74 a 1,48 milhões de leituras diárias do limite de 5 milhões. A utilização real depende das mudanças e soma-se ao tráfego e às outras fontes. O ITJobs acrescenta escritas de vínculos e anúncios alterados, mais metadados operacionais. O ensaio Jooble tem zero consultas e escritas D1. A CPU remota e o consumo real continuam por medir antes de agendar em produção. [Limites D1](https://developers.cloudflare.com/d1/platform/limits/) · [Plano Free](https://developers.cloudflare.com/d1/platform/pricing/) · [Medição local anterior](PERFORMANCE_REPORT.md#estatísticas-pré-calculadas)
 
 O catálogo de dados abertos apresenta séries estatísticas sobre IEFP e Administração Pública. A revisão não confirmou um feed autorizado de anúncios individuais para BEP ou IEFP. O canal de suporte BEP é o da DGAEP e o canal do IEFP é o e-Balcão. O aviso atual do Remote OK exige atribuição nominal e ligação direta com seguimento permitido. A FAQ oficial no domínio www confirma o feed gratuito, e os termos e o aviso não fixam retenção, cache ou cadência. A fonte continua pendente. [Contacto BEP](https://www.bep.gov.pt/pages/GestorConteudo/VersaoDois/ContactsShow.aspx?d=noCookie) · [Contacto IEFP](https://iefponline.iefp.pt/IEFP/contactos2.jsp) · [Dados IEFP](https://dados.gov.pt/pt/datasets/ofertas-de-emprego-em-centros-de-emprego-do-iefp-movimento-ao-longo-do-mes-n-o/) · [Aviso Remote OK](https://remoteok.com/api)
+
+## Estado da carga inicial ITJobs
+
+Em 3 de dezembro, o D1 local confirmou 25 anúncios ativos distintos da ITJobs, 25 elegíveis, zero duplicados e zero rejeitados no primeiro ciclo. Cursor da página 2, com próxima tentativa elegível às 04h21m56s de Lisboa. O número de 705 correspondia ao total indicado pela API nesse primeiro ciclo. A contagem inicial permanece parcial até completar a primeira passagem com a cadência de quatro horas e a alternância com a primeira página. Em desenvolvimento, executar o Cron simulado apenas quando o ciclo estiver disponível e verificar a mudança de cursor em cada execução. Páginas por posição podem mudar entre recolhas.

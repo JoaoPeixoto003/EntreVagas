@@ -2,7 +2,33 @@ import { CircleAlert } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { useCatalog } from "./context";
 
-export function CatalogFeedback({ includeTemporary = true } = {}) {
+export function PartialCatalog({ includeTemporary = true } = {}) {
+  const { busy, failed, more, temporaryFailed, temporaryPending } =
+    useCatalog();
+  return (
+    <details className="partial-catalog">
+      <summary>
+        Parcial<span className="sr-only"> · Cobertura do catálogo</span>
+      </summary>
+      {(busy || failed || more) && (
+        <p>
+          {failed
+            ? "Faltam vagas por carregar."
+            : "O catálogo ainda está a carregar."}
+        </p>
+      )}
+      {includeTemporary && (temporaryFailed || temporaryPending) && (
+        <p>
+          {temporaryFailed
+            ? "Bons Empregos indisponível."
+            : "A carregar Bons Empregos."}
+        </p>
+      )}
+    </details>
+  );
+}
+
+export function CatalogFeedback({ showLoading = false } = {}) {
   const catalog = useCatalog();
   if (catalog.failed)
     return (
@@ -10,7 +36,7 @@ export function CatalogFeedback({ includeTemporary = true } = {}) {
         <CircleAlert size={18} />
         <span>
           {catalog.jobs.length > 0
-            ? "Não foi possível carregar o resto do catálogo."
+            ? "Faltam vagas por carregar."
             : "Não foi possível carregar o catálogo."}
         </span>
         <Button variant="outline" size="small" onClick={catalog.loadMore}>
@@ -18,37 +44,19 @@ export function CatalogFeedback({ includeTemporary = true } = {}) {
         </Button>
       </div>
     );
-  if (catalog.busy)
+  if (catalog.busy && !catalog.loaded && showLoading)
     return (
       <p className="collection-caption" role="status">
-        {catalog.loaded
-          ? `A carregar mais vagas · ${catalog.jobs.length} disponíveis`
-          : "A carregar o catálogo…"}
+        A carregar vagas…
       </p>
     );
-  if (catalog.more)
+  if (!catalog.busy && catalog.more)
     return (
       <div className="catalog-feedback">
-        <span>
-          {catalog.jobs.length} vagas carregadas. A pesquisa abrange as vagas
-          carregadas.
-        </span>
         <Button variant="outline" size="small" onClick={catalog.loadMore}>
           Carregar mais
         </Button>
       </div>
-    );
-  if (includeTemporary && catalog.temporaryPending)
-    return (
-      <p className="collection-caption" role="status">
-        A carregar Bons Empregos…
-      </p>
-    );
-  if (includeTemporary && catalog.temporaryFailed)
-    return (
-      <p className="collection-caption" role="status">
-        O Bons Empregos está temporariamente indisponível.
-      </p>
     );
   return null;
 }

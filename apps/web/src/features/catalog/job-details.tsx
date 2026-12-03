@@ -30,7 +30,7 @@ function detailsSalary(job: Job) {
     !job.salaryPeriod ||
     (job.salaryMin === null && job.salaryMax === null)
   )
-    return "Por indicar";
+    return null;
   const format = (amount: number) =>
     new Intl.NumberFormat("pt-PT", {
       style: "currency",
@@ -82,17 +82,46 @@ export function JobDetails({
   const { profile, preferences } = useWorkspace();
   const actions = useJobActions(snapshot);
   const [register, setRegister] = useState(false);
-  const match = job
-    ? matchJob(
-        job,
-        profile,
-        international
-          ? { ...preferences, internationalRemote: true }
-          : preferences,
-      )
-    : undefined;
+  const match =
+    job && profile
+      ? matchJob(
+          job,
+          profile,
+          international
+            ? { ...preferences, internationalRemote: true }
+            : preferences,
+        )
+      : undefined;
   const complete =
     catalog.loaded && !catalog.more && !catalog.failed && !catalog.busy;
+  const facts = job
+    ? [
+        [
+          "Local de trabalho",
+          international ? internationalRemoteLabel : job.locationLabel,
+        ],
+        ["Modelo", international ? null : job.workModel],
+        [
+          "Prazo de candidatura",
+          job.expiresAt ? formatDate(job.expiresAt) : null,
+        ],
+        ["Salário", job.salaryText || detailsSalary(job)],
+        ["Contrato", job.contractType],
+        ["Vínculo", job.employmentType],
+        ["Experiência", job.experienceLevel],
+        ["Área", job.category],
+        ["Setor", job.sector],
+        ["Regras da fonte", international ? job.geography?.restrictions : null],
+        [
+          "Elegibilidade",
+          !international && job.country !== "PT"
+            ? eligibility[job.geographicEligibility]
+            : null,
+        ],
+        ["País da sede", job.geography?.employerCountry],
+        ["Publicada", job.publishedAt ? formatDate(job.publishedAt) : null],
+      ].filter(([, value]) => value?.trim())
+    : [];
   return (
     <Dialog
       side
@@ -127,12 +156,12 @@ export function JobDetails({
               {removed
                 ? "O anúncio foi retirado. As tuas notas e o histórico continuam guardados."
                 : temporary
-                  ? "A cache do Bons Empregos expirou ou a vaga deixou de estar disponível. O teu acompanhamento continua guardado."
+                  ? "A vaga temporária já não está disponível. O teu acompanhamento continua guardado."
                   : catalog.closedIds.has(snapshot.id)
                     ? "Esta vaga expirou. Podes continuar a consultar a referência que guardaste."
                     : complete
-                      ? "Esta vaga já não consta do catálogo ativo. A referência que guardaste continua disponível."
-                      : "Esta vaga não consta da parte carregada do catálogo. A referência que guardaste continua disponível."}
+                      ? "Vaga indisponível. A referência guardada continua disponível."
+                      : "Vaga fora dos resultados disponíveis. A referência guardada mantém-se."}
             </p>
           )}
           <div className="detail-actions">
@@ -147,115 +176,31 @@ export function JobDetails({
                 </a>
               </Button>
             )}
-            <Button
-              variant="outline"
-              aria-pressed={actions.favorite}
-              onClick={actions.toggle}
-            >
-              <Heart
-                size={17}
-                fill={actions.favorite ? "currentColor" : "none"}
-              />
-              {actions.favorite ? "Guardada" : "Guardar"}
-            </Button>
-          </div>
-          {applicationUrl && (!temporary || job) && (
-            <p className="collection-caption">
-              A candidatura é feita no site do anúncio. Regista-a aqui para
-              acompanhar o progresso.
-            </p>
-          )}
-          <div className="detail-actions">
-            <Button variant="outline" onClick={() => setRegister(true)}>
-              {actions.application
-                ? "Editar candidatura"
-                : "Registar candidatura"}
-            </Button>
-            {!actions.application && (
+            {profile && (
               <Button
-                variant="ghost"
-                onClick={() =>
-                  actions.setStatus(
-                    actions.status === "DISCARDED" ? "TO_REVIEW" : "DISCARDED",
-                  )
-                }
+                variant="outline"
+                aria-pressed={actions.favorite}
+                onClick={actions.toggle}
               >
-                {actions.status === "DISCARDED"
-                  ? "Recuperar vaga"
-                  : "Descartar"}
+                <Heart
+                  size={17}
+                  fill={actions.favorite ? "currentColor" : "none"}
+                />
+                {actions.favorite ? "Guardada" : "Guardar"}
               </Button>
             )}
           </div>
-          <label className="field">
-            <span>Estado da vaga</span>
-            <select
-              value={actions.status}
-              disabled={!!actions.application}
-              onChange={(event) =>
-                actions.setStatus(event.target.value as JobStatus)
-              }
-            >
-              {Object.entries(jobStatuses).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
           {job && (
             <>
-              <dl className="summary-details details-grid">
-                {[
-                  [
-                    "Local de trabalho",
-                    international
-                      ? internationalRemoteLabel
-                      : job.locationLabel,
-                  ],
-                  ...(international && job.geography?.restrictions
-                    ? [["Regras da fonte", job.geography.restrictions]]
-                    : []),
-                  ["País da sede", job.geography?.employerCountry],
-                  ...(!international && job.country !== "PT"
-                    ? [
-                        [
-                          "Elegibilidade",
-                          eligibility[job.geographicEligibility],
-                        ],
-                      ]
-                    : []),
-                  ["Área", job.category],
-                  ["Setor", job.sector],
-                  ["Modelo", job.workModel],
-                  ["Experiência", job.experienceLevel],
-                  ["Vínculo", job.employmentType],
-                  ["Contrato", job.contractType],
-                  ["Salário", job.salaryText ?? detailsSalary(job)],
-                  [
-                    "Prazo de candidatura",
-                    job.expiresAt ? formatDate(job.expiresAt) : null,
-                  ],
-                  [
-                    "Publicada",
-                    job.publishedAt ? formatDate(job.publishedAt) : null,
-                  ],
-                  ["Verificada", formatDate(job.lastVerifiedAt)],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value ?? "Por indicar"}</dd>
-                  </div>
-                ))}
-              </dl>
-              {job.skills.length > 0 && (
-                <section>
-                  <h3>Competências</h3>
-                  <div className="job-skills">
-                    {job.skills.map((skill) => (
-                      <span key={skill}>{skill}</span>
-                    ))}
-                  </div>
-                </section>
+              {facts.length > 0 && (
+                <dl className="summary-details details-grid">
+                  {facts.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
               )}
               {detailFailed && (
                 <p className="collection-caption" role="status">
@@ -274,16 +219,26 @@ export function JobDetails({
                   <p>{job.descriptionExcerpt}</p>
                 </section>
               )}
+              {job.skills.length > 0 && (
+                <section>
+                  <h3>Competências</h3>
+                  <div className="job-skills">
+                    {job.skills.map((skill) => (
+                      <span key={skill}>{skill}</span>
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
-          {match && (
+          {match && (match.excluded || match.evidence.length > 0) && (
             <section className="detail-section">
               <h3>
                 {match.excluded
                   ? "Excluída pelo teu perfil"
                   : match.score === null
-                    ? "Informação insuficiente para calcular afinidade"
-                    : `${match.score}% de afinidade`}
+                    ? "Afinidade por estimar"
+                    : `${match.score}% de afinidade estimada`}
               </h3>
               {match.excluded ? (
                 <p>
@@ -292,36 +247,97 @@ export function JobDetails({
                     : `O anúncio contém o termo «${match.excluded}».`}
                 </p>
               ) : (
-                <p>
-                  Cobertura da informação: {match.coverage}%. A afinidade estima
-                  a relevância para as tuas preferências.
-                </p>
-              )}
-              {match.evidence.length > 0 && (
-                <ul className="evidence">
-                  {match.evidence.map((item) => (
-                    <li key={item.explanation}>{item.explanation}</li>
-                  ))}
-                </ul>
+                <>
+                  {match.selectedSkills > 0 && (
+                    <p>
+                      Na lista da vaga · {match.listedSkills.length} de{" "}
+                      {match.selectedSkills} competências do teu perfil
+                    </p>
+                  )}
+                  <details className="affinity-details">
+                    <summary>Como foi calculada</summary>
+                    <p>
+                      Informação disponível para {match.coverage}% dos
+                      critérios.
+                    </p>
+                    {match.mentionedSkills.length > 0 && (
+                      <p>
+                        Mencionadas no texto ·{" "}
+                        {match.mentionedSkills.join(", ")}.
+                      </p>
+                    )}
+                    <ul className="evidence">
+                      {match.evidence.map((item) => (
+                        <li key={item.explanation}>{item.explanation}</li>
+                      ))}
+                    </ul>
+                  </details>
+                </>
               )}
             </section>
           )}
-          <section className="detail-section">
-            <h3>Fonte do anúncio</h3>
-            <ul className="text-links">
-              {display.sourceReferences.map((source) => (
-                <li key={`${source.sourceId}:${source.externalId}`}>
-                  <a
-                    href={source.url}
-                    rel="noopener noreferrer"
-                    target="_blank"
+          {display.sourceReferences.length > 0 && (
+            <section className="detail-section">
+              <h3>Fonte do anúncio</h3>
+              <ul className="text-links">
+                {display.sourceReferences.map((source) => (
+                  <li key={`${source.sourceId}:${source.externalId}`}>
+                    <a
+                      href={source.url}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      {source.sourceName} <ExternalLink size={14} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {profile && (
+            <section className="detail-section application-tracking">
+              <h3>Acompanhamento</h3>
+              <div className="detail-actions">
+                <Button variant="outline" onClick={() => setRegister(true)}>
+                  {actions.application
+                    ? "Editar candidatura"
+                    : "Registar candidatura"}
+                </Button>
+                {!actions.application && (
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      actions.setStatus(
+                        actions.status === "DISCARDED"
+                          ? "TO_REVIEW"
+                          : "DISCARDED",
+                      )
+                    }
                   >
-                    {source.sourceName} <ExternalLink size={14} />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
+                    {actions.status === "DISCARDED"
+                      ? "Recuperar vaga"
+                      : "Descartar"}
+                  </Button>
+                )}
+              </div>
+              <label className="field">
+                <span>Estado da vaga</span>
+                <select
+                  value={actions.status}
+                  disabled={!!actions.application}
+                  onChange={(event) =>
+                    actions.setStatus(event.target.value as JobStatus)
+                  }
+                >
+                  {Object.entries(jobStatuses).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+          )}
         </div>
       )}
     </Dialog>

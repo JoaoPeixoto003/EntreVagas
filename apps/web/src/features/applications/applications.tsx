@@ -21,6 +21,7 @@ import { isTemporaryReference } from "../../storage/job-reference";
 import { nextInterview } from "../../storage/application-history";
 import { CsvExport } from "./csv-export";
 import { ManualOpportunityDialog, manualLabel } from "./manual-opportunity";
+import { CompanyMark } from "../catalog/job-identity";
 
 export function Applications() {
   const { applications, manualJobs } = useWorkspace();
@@ -68,7 +69,6 @@ export function Applications() {
     <>
       <PageHeading
         title="Candidaturas"
-        intro="Acompanha o progresso de cada candidatura."
         action={
           <div className="detail-actions">
             <Button
@@ -127,9 +127,7 @@ export function Applications() {
             const upcoming = nextInterview(application, now);
             return (
               <li key={application.jobId}>
-                <span className="icon-tile">
-                  <BriefcaseBusiness size={19} />
-                </span>
+                <CompanyMark name={application.snapshot.companyName} />
                 <div className="application-main">
                   <h3>
                     <button
@@ -191,7 +189,7 @@ export function Applications() {
         >
           {applications.length
             ? "Escolhe outro estado para ver mais candidaturas."
-            : "Abre uma vaga e seleciona «Registar candidatura» para começar a acompanhá-la."}
+            : "Regista uma candidatura a partir de uma vaga."}
         </Empty>
       )}
       {!!manualJobs.length && (

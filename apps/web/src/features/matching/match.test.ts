@@ -27,8 +27,9 @@ describe("browser-only affinity", () => {
     });
     expect(result).toMatchObject({ score: 89, coverage: 100, excluded: null });
     expect(
-      result.evidence.find((item) => item.explanation.startsWith("Compatível"))
-        ?.explanation,
+      result.evidence.find((item) =>
+        item.explanation.startsWith("Identificadas"),
+      )?.explanation,
     ).toContain("1 de 2");
   });
 
@@ -91,4 +92,57 @@ it("does not show a percentage when only the area is known", () => {
     defaultPreferences,
   );
   expect(result).toMatchObject({ score: null, coverage: 100, roleMatch: true });
+});
+
+it("distinguishes textual mentions from listed competencies in the estimate", () => {
+  const selected = { ...profile, skills: ["React"] };
+  const withoutListedSkills = { ...alpha, skills: [] };
+  const mentioned = matchJob(withoutListedSkills, selected, defaultPreferences);
+  expect(mentioned).toMatchObject({
+    score: 81,
+    coverage: 100,
+    selectedSkills: 1,
+    listedSkills: [],
+    mentionedSkills: ["React"],
+  });
+  expect(matchJob(alpha, selected, defaultPreferences)).toMatchObject({
+    score: 100,
+    listedSkills: ["React"],
+    mentionedSkills: [],
+  });
+  expect(
+    matchJob(
+      { ...withoutListedSkills, descriptionExcerpt: null },
+      selected,
+      defaultPreferences,
+    ),
+  ).toMatchObject({
+    score: 62,
+    coverage: 62,
+    listedSkills: [],
+    mentionedSkills: [],
+  });
+});
+
+it("keeps a nearly complete estimate below 100 when one skill is only mentioned", () => {
+  const skills = Array.from(
+    { length: 30 },
+    (_, index) => `Competência ${index}`,
+  );
+  const result = matchJob(
+    { ...alpha, skills: skills.slice(1), descriptionExcerpt: skills[0] },
+    { ...profile, skills },
+    {
+      ...defaultPreferences,
+      experience: "Júnior",
+      location: "Lisboa",
+      models: ["Remoto"],
+      employment: "Tempo inteiro",
+      sectors: ["Privado"],
+    },
+  );
+  expect(result).toMatchObject({
+    score: 99,
+    mentionedSkills: [skills[0]],
+  });
 });

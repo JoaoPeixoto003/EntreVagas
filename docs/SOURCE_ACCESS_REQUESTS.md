@@ -78,4 +78,4 @@ Pedidos prioritários nesta revisão, por ordem, ITJobs, Jooble Portugal, BEP, I
 
 ## Identificação na correspondência
 
-Usar a assinatura **EntreVagas · Descobre. Organiza. Avança.** e o remetente oficial `entrevagas.contacto@gmail.com`. Nos pedidos individuais, indicar que o índice paginado e os detalhes mínimos são entregues ao navegador para pesquisa local, sem serviço de exportação de anúncios. Pedir confirmação expressa de campos, retenção, cache, atribuição, URLs e retirada. As minutas acima continuam disponíveis para o proprietário.
+Usar a assinatura **EntreVagas · Descobre. Organiza. Avança.** e o remetente oficial `contacto@entrevagas.app`. Nos pedidos individuais, indicar que o índice paginado e os detalhes mínimos são entregues ao navegador para pesquisa local, sem serviço de exportação de anúncios. Pedir confirmação expressa de campos, retenção, cache, atribuição, URLs e retirada. As minutas acima continuam disponíveis para o proprietário.

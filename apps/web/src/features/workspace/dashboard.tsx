@@ -1,19 +1,17 @@
-import { geographicScope } from "@entrevagas/shared";
 import { useEffect, useMemo, useState } from "react";
-import {
-  BriefcaseBusiness,
-  CircleX,
-  Compass,
-  Heart,
-  Inbox,
-} from "lucide-react";
+import { BriefcaseBusiness, Compass } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/button";
-import { Empty, formatDate, PageHeading } from "../../components/ui/page";
+import {
+  Empty,
+  formatCount,
+  formatDate,
+  PageHeading,
+} from "../../components/ui/page";
 import { useWorkspace } from "../../storage/context";
 import { applicationStatuses, applicationClosed } from "../../storage/schema";
 import { completeVisit, markVisit } from "../../storage/workspace";
-import { CatalogFeedback } from "../catalog/catalog-feedback";
+import { CatalogFeedback, PartialCatalog } from "../catalog/catalog-feedback";
 import { profileCatalog } from "../catalog/profile-discovery";
 import { createMatcher } from "../matching/match";
 import { newlyDiscovered, nextActions } from "./recommendations";
@@ -28,21 +26,14 @@ export function Dashboard() {
   const workspace = useWorkspace();
   const [selection, setSelection] = useState<Selection>();
   const [now] = useState(() => new Date().toISOString());
-  const [visitLoaded, setVisitLoaded] = useState(false);
   const [lastVisit, setLastVisit] = useState<string | null>(null);
-  const [visitFailed, setVisitFailed] = useState(false);
   useEffect(() => {
     let active = true;
     void markVisit().then(
       (value) => {
-        if (active) {
-          setLastVisit(value);
-          setVisitLoaded(true);
-        }
+        if (active) setLastVisit(value);
       },
-      () => {
-        if (active) setVisitFailed(true);
-      },
+      () => undefined,
     );
     return () => {
       active = false;
@@ -58,13 +49,7 @@ export function Dashboard() {
   useEffect(() => {
     if (!catalog.loaded || catalog.busy || catalog.more || catalog.failed)
       return;
-    let active = true;
-    void completeVisit().catch(() => {
-      if (active) setVisitFailed(true);
-    });
-    return () => {
-      active = false;
-    };
+    void completeVisit().catch(() => undefined);
   }, [catalog.busy, catalog.failed, catalog.loaded, catalog.more]);
 
   const states = useMemo(
@@ -96,12 +81,6 @@ export function Dashboard() {
     () => profileCatalog(active, workspace.profile, workspace.preferences),
     [active, workspace.profile, workspace.preferences],
   );
-  const totalDomestic = useMemo(
-    () =>
-      active.filter((job) => geographicScope(job) === "PORTUGAL_DOMESTIC")
-        .length,
-    [active],
-  );
   const eligible = useMemo(
     () => relevant.filter((job) => !states.has(job.id) && !applied.has(job.id)),
     [relevant, states, applied],
@@ -125,16 +104,13 @@ export function Dashboard() {
   const indicators = [
     {
       label: "Por analisar",
-      icon: Inbox,
-      count: catalog.loaded
-        ? `${eligible.length.toLocaleString("pt-PT")}${partial ? "+" : ""}`
-        : "—",
+      count: catalog.loaded ? eligible.length : null,
+      partial: catalog.loaded && partial,
       to: "/explorar",
       state: { status: "TO_REVIEW", mode: "profile" },
     },
     {
       label: "Candidaturas ativas",
-      icon: BriefcaseBusiness,
       count: workspace.applications.filter(
         (application) => !applicationClosed(application),
       ).length,
@@ -143,13 +119,11 @@ export function Dashboard() {
     },
     {
       label: "Favoritos",
-      icon: Heart,
       count: workspace.favorites.length,
       to: "/favoritos",
     },
     {
       label: "Descartadas",
-      icon: CircleX,
       count: workspace.jobStates.filter((item) => item.status === "DISCARDED")
         .length,
       to: "/explorar",
@@ -160,7 +134,6 @@ export function Dashboard() {
     <>
       <PageHeading
         title="O teu próximo passo."
-        intro="Descobre e organiza as tuas oportunidades."
         action={
           <Button asChild>
             <Link to="/explorar">
@@ -171,31 +144,23 @@ export function Dashboard() {
         }
       />
       <nav className="status-strip" aria-label="Resumo do teu espaço">
-        {indicators.map(({ to, state, label, icon: Icon, count }) => (
-          <Link key={label} to={to} state={state}>
-            <span className="icon-tile">
-              <Icon size={19} />
-            </span>
-            <span>
-              <strong>{count}</strong>
-              <span>{label}</span>
-            </span>
-          </Link>
+        {indicators.map(({ to, state, label, count, partial }) => (
+          <div className="status-item" key={label}>
+            <Link to={to} state={state}>
+              <span>
+                <strong>{count === null ? "—" : formatCount(count)}</strong>
+                <span>
+                  {label}
+                  {partial && (
+                    <span className="sr-only"> · Contagem parcial</span>
+                  )}
+                </span>
+              </span>
+            </Link>
+            {partial && <PartialCatalog />}
+          </div>
         ))}
       </nav>
-      {catalog.loaded && (
-        <p className="collection-caption">
-          {relevant.length.toLocaleString("pt-PT")}{" "}
-          {relevant.length === 1 ? "vaga relevante" : "vagas relevantes"} para
-          ti · {totalDomestic.toLocaleString("pt-PT")} vagas em Portugal
-          {partial ? " na parte disponível" : ""}
-        </p>
-      )}
-      {partial && catalog.loaded && (
-        <p className="collection-caption">
-          O total por analisar é provisório enquanto o catálogo está incompleto.
-        </p>
-      )}
       {!!actions.length && (
         <section className="work-section">
           <div className="section-heading">
@@ -253,7 +218,6 @@ export function Dashboard() {
         <div className="section-heading">
           <div>
             <h2>Recomendações para ti</h2>
-            <p>Vagas alinhadas com as tuas áreas e competências.</p>
           </div>
           {recommendations.length > 0 && (
             <Link
@@ -268,14 +232,14 @@ export function Dashboard() {
         {recommendations.length > 0 && (
           <JobList items={recommendations} onOpen={setSelection} />
         )}
-        <CatalogFeedback />
+        <CatalogFeedback showLoading />
         {!recommendations.length && !catalog.busy && !catalog.failed && (
           <Empty
             icon={Compass}
             title={
               catalog.jobs.length
                 ? "Ainda não há recomendações"
-                : "O catálogo está à espera de vagas"
+                : "Sem vagas disponíveis"
             }
             action={
               <Button asChild variant="outline">
@@ -288,49 +252,30 @@ export function Dashboard() {
               </Button>
             }
           >
-            {catalog.jobs.length
-              ? "Explora todas as vagas ou ajusta o teu perfil nas definições."
-              : "As oportunidades aparecem aqui assim que uma fonte ativa for sincronizada."}
+            {catalog.jobs.length ? (
+              <Link className="text-link" to="/definicoes">
+                Ajustar preferências
+              </Link>
+            ) : null}
           </Empty>
         )}
       </section>
-      {visitFailed && (
-        <p className="collection-caption" role="status">
-          O navegador não conseguiu guardar a data da visita.
-        </p>
-      )}
-      {visitLoaded && (
+      {!!recentJobs.length && (
         <section className="work-section">
           <div className="section-heading">
-            <div>
-              <h2>Novas desde a tua última visita</h2>
-              <p>
-                {!lastVisit
-                  ? "A primeira visita estabelece a referência do catálogo."
-                  : recentJobs.length
-                    ? `${recentJobs.length} ${recentJobs.length === 1 ? "vaga encontrada" : "vagas encontradas"} pelo EntreVagas desde a visita anterior${partial ? " na parte disponível" : ""}.`
-                    : partial
-                      ? "A lista de novas vagas ainda é provisória."
-                      : "Ainda não surgiram novas vagas por analisar desde a visita anterior."}
-              </p>
-            </div>
+            <h2>Novas desde a tua última visita</h2>
           </div>
-          {!!recentJobs.length && (
-            <JobList
-              items={recentJobs
-                .slice(0, 3)
-                .map((job) => ({ job, snapshot: job }))}
-              onOpen={setSelection}
-            />
-          )}
+          <JobList
+            items={recentJobs
+              .slice(0, 3)
+              .map((job) => ({ job, snapshot: job }))}
+            onOpen={setSelection}
+          />
         </section>
       )}
       <section className="work-section">
         <div className="section-heading">
-          <div>
-            <h2>Candidaturas recentes</h2>
-            <p>Acompanha o que está em curso.</p>
-          </div>
+          <h2>Candidaturas recentes</h2>
           <Link className="text-link" to="/candidaturas">
             Ver candidaturas
           </Link>
@@ -353,9 +298,7 @@ export function Dashboard() {
           <Empty
             icon={BriefcaseBusiness}
             title="Ainda não registaste candidaturas"
-          >
-            Abre uma vaga e regista a candidatura quando a enviares.
-          </Empty>
+          />
         )}
       </section>
       {selection && (

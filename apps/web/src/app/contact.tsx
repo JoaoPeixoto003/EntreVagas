@@ -1,5 +1,6 @@
 export const projectController = "João Miguel Maneta Peixoto";
-export const projectEmail = "entrevagas.contacto@gmail.com";
+export const projectEmail = "contacto@entrevagas.app";
+export const projectOrigin = "https://entrevagas.app";
 
 export function ContactEmail() {
   return (

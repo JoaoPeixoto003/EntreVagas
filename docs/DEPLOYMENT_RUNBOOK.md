@@ -5,12 +5,12 @@ Procedimento de **produção pública** preparado em 1 de dezembro de 2026. Para
 | Recurso                    | Nome pretendido                                                           |
 | -------------------------- | ------------------------------------------------------------------------- |
 | Repositório GitHub público | EntreVagas, na conta do proprietário                                      |
-| Cloudflare Pages           | entrevagas, endereço esperado https://entrevagas.pages.dev                |
+| Cloudflare Pages           | entrevagas, endereço esperado https://entrevagas.app                      |
 | Worker                     | entrevagas-catalog-production, sob o subdomínio workers.dev real da conta |
 | D1                         | entrevagas-catalog-production                                             |
 | Ambiente protegido GitHub  | catalog-production                                                        |
 
-Confirmar a disponibilidade dos nomes, os planos gratuitos, a conta, o primeiro histórico a publicar e a aprovação da política de privacidade. O contacto oficial é `entrevagas.contacto@gmail.com`. Antes do primeiro push, usar `git status --short --ignored`, `git diff --cached --name-only` e, quando existir, verificar o histórico de commits. Excluir credenciais, .dev.vars, ambientes privados, configurações geradas, backups pessoais, exports, bases Wrangler, dumps e capturas locais. Usar o lockfile com `npm ci`. O desenvolvimento usa a base local.
+Confirmar a disponibilidade dos nomes, os planos gratuitos, a conta, o primeiro histórico a publicar e a aprovação da política de privacidade. O contacto oficial é `contacto@entrevagas.app`. Antes do primeiro push, usar `git status --short --ignored`, `git diff --cached --name-only` e, quando existir, verificar o histórico de commits. Excluir credenciais, .dev.vars, ambientes privados, configurações geradas, backups pessoais, exports, bases Wrangler, dumps e capturas locais. Usar o lockfile com `npm ci`. O desenvolvimento usa a base local.
 
 ## Limites gratuitos consultados em 1 de dezembro de 2026
 
@@ -38,6 +38,10 @@ Definir `ENTREVAGAS_PRODUCTION_D1_ID` com o UUID devolvido. Definir `ENTREVAGAS_
 
 Manter `BONS_ENABLED=false` até confirmar o alcance de `/api/temporary` e a conservação permitida, incluindo logs, cópias e Time Travel. A configuração de desenvolvimento mantém o Object SQLite e o Cron de 30 minutos. Antes de ativar a fonte, comprovar CPU, frescura e recuperação dentro das quotas. Rever a proveniência do D1 e do Durable Object. Manter fora de persistência e logs quaisquer conteúdos da resposta temporária. Medir a disponibilidade e verificar a expiração entre crons. [Retenção Bons Empregos](SOURCE_COMPLIANCE.md#bons-empregos--retenção-cópias-e-recuperação)
 
+Antes de ativar ITJobs em produção, obter aprovação do alcance público e da cadência, confirmar as quotas e configurar `ITJOBS_API_KEY` como segredo do Worker dedicado. A referência privada `ITJOBS_APPROVAL_REF` e `ITJOBS_INTERVAL_MINUTES=240` são configuração do Worker. Introduzir a chave por prompt interativo no ambiente já verificado. Reservar `CLOUDFLARE_D1_IMPORT_TOKEN` ao ambiente protegido do importador e limitar o token a D1 Edit. Usar variáveis Vite só para origens públicas. Jooble permanece fora dos segredos e agendamentos de produção. [Segredos do Worker](https://developers.cloudflare.com/workers/configuration/secrets/)
+
+Com o Worker de produção já aprovado e a conta confirmada, usar `npm exec -w @entrevagas/worker -- wrangler secret put ITJOBS_API_KEY --config wrangler.production.local.json`. Verificar as origens e os nomes dos bindings sem imprimir valores. Manter diagnósticos redigidos quando um fornecedor recebe a chave no URL.
+
 ## Worker e primeira importação após aprovação
 
     npm exec -w @entrevagas/worker -- wrangler deploy --dry-run --config wrangler.production.local.json
@@ -50,6 +54,8 @@ Registar o endereço HTTPS real. Na primeira importação configurar `CLOUDFLARE
 O importador valida país, tamanho, datas, digest, deduplicação e contagens, acumula lotes de staging privados e usa `wrangler d1 execute --remote --file`. O acionador D1 só publica um snapshot completo e mais recente. Uma consulta verifica o digest publicado e o número de referências ativas. O SQL temporário é eliminado no fim. Rever quotas depois da primeira publicação. [Importação D1](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
 
 ## Pages e segurança após aprovação
+
+O domínio público previsto é `entrevagas.app`. O endereço Pages reservado e o preview de ensaio são independentes. A CI versionada só valida. Antes de associar GitHub a Pages, confirmar manualmente as definições externas e manter desligados os builds automáticos de produção e preview até aprovação.
 
 Escolher a branch aprovada, usar a raiz do repositório, Node 22, o comando `npm run build -w @entrevagas/web` e a pasta `apps/web/dist`. Usar o lockfile. Definir:
 
@@ -68,6 +74,8 @@ Jobicy usa o Cron Worker a cada quatro horas, aos 17 minutos UTC, com a janela d
 O workflow fixa Actions por SHA, recebe permissão de repositório apenas de leitura e mantém um único importador ativo. Tentativas às 03h27, 09h27, 15h27 e 21h27 UTC. A data de geração e o TTL do fornecedor podem resultar em snapshots iguais. O agendamento GitHub não é o mecanismo de frescura do Bons Empregos. Nenhuma credencial deve usar o prefixo VITE_.
 
 ## Ensaiar antes da abertura pública
+
+Aplicar a migração `0008_catalog_statistics.sql` antes de publicar o Worker correspondente. Reservar quota para o cálculo inicial das estatísticas. Para restaurar um bookmark anterior à migração, repor primeiro uma versão do Worker compatível com o esquema restaurado.
 
 1. Confirmar planos, endereço, conta, contacto e configuração real.
 2. Verificar GET para `/api/health`, `/api/catalog`, `/api/sources` e `/api/jobs?view=compact&limit=200`. Conferir HTTP, contagens, CORS com o endereço Pages e recusa de escrita.

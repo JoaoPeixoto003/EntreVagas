@@ -8,10 +8,12 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import type { CatalogStats, Job, Source } from "@entrevagas/shared";
+import type { Job } from "@entrevagas/shared";
 import {
+  CatalogHttpError,
   getCatalogPage,
-  getSourceInfo,
+  getCatalogStats,
+  getSourceStatuses,
   getTemporaryCatalog,
 } from "../../services/catalog";
 
@@ -48,6 +50,8 @@ function useTemporary() {
     let monotonicDeadline = 0;
     let loading = false;
     let disabled = false;
+    let failures = 0;
+    let retryDelay = 60_000;
     const remaining = () =>
       Math.min(
         wallDeadline - Date.now(),
@@ -63,11 +67,17 @@ function useTemporary() {
       clearTimeout(timer);
       loading = true;
       if (remaining() <= 0)
-        setState({ jobs: [], failed: false, pending: true });
+        setState((previous) =>
+          previous.jobs.length
+            ? { ...previous, jobs: [], pending: true }
+            : previous,
+        );
       const started = performance.now();
       try {
         const response = await getTemporaryCatalog(controller.signal);
         if (controller.signal.aborted) return;
+        failures = 0;
+        retryDelay = 60_000;
         disabled = response.enabled === false;
         const ttl = response.expiresAt
           ? Math.max(
@@ -92,9 +102,14 @@ function useTemporary() {
             ttl === 0,
           pending: false,
         });
-      } catch {
-        if (!controller.signal.aborted)
-          setState({ jobs: [], failed: true, pending: false });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        failures++;
+        retryDelay = Math.max(
+          Math.min(60_000 * 2 ** (failures - 1), 900_000),
+          error instanceof CatalogHttpError ? (error.retryAfterMs ?? 0) : 0,
+        );
+        setState({ jobs: [], failed: true, pending: false });
         wallDeadline = 0;
         monotonicDeadline = 0;
       } finally {
@@ -103,7 +118,7 @@ function useTemporary() {
           const left = remaining();
           timer = setTimeout(
             waitForExpiry,
-            left > 0 ? Math.ceil(left) : 60_000,
+            left > 0 ? Math.ceil(left) : retryDelay,
           );
         }
       }
@@ -116,7 +131,7 @@ function useTemporary() {
       )
         void refresh();
     };
-    void refresh();
+    queueMicrotask(() => void refresh());
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("pageshow", resume);
     window.addEventListener("focus", resume);
@@ -215,7 +230,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted) setBusy(false);
       }
     }
-    void load();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void load();
+    });
     return () => controller.abort();
   }, [attempt]);
 
@@ -241,29 +258,57 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useSources() {
+function useSourceResource<T>(request: (signal: AbortSignal) => Promise<T>) {
   const [state, setState] = useState<{
-    sources?: Source[];
-    stats?: CatalogStats;
+    data?: T;
     failed?: boolean;
   }>({});
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setState({});
-    const load = () =>
-      void getSourceInfo(controller.signal).then(
-        (result) => setState(result),
-        () => {
-          if (!controller.signal.aborted) setState({ failed: true });
-        },
-      );
-    load();
-    const timer = setInterval(load, 60_000);
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      if (controller.signal.aborted) return;
+      let delay = 60_000;
+      try {
+        const data = await request(controller.signal);
+        if (!controller.signal.aborted) setState({ data });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setState({ failed: true });
+        delay = Math.max(
+          120_000,
+          error instanceof CatalogHttpError ? (error.retryAfterMs ?? 0) : 0,
+        );
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, delay);
+    }
+    function poll() {
+      if (document.visibilityState === "visible") void load();
+      else timer = setTimeout(poll, 60_000);
+    }
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      setState({});
+      void load();
+    });
     return () => {
       controller.abort();
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [attempt]);
+  }, [attempt, request]);
   return { ...state, retry: () => setAttempt((value) => value + 1) };
+}
+
+export function useSources() {
+  const statuses = useSourceResource(getSourceStatuses);
+  const coverage = useSourceResource(getCatalogStats);
+  return {
+    sources: statuses.data,
+    stats: coverage.data,
+    sourcesFailed: statuses.failed,
+    statsFailed: coverage.failed,
+    retrySources: statuses.retry,
+    retryStats: coverage.retry,
+  };
 }

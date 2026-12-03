@@ -8,7 +8,11 @@ export class SourceError extends Error {
   }
 }
 
-export async function readBounded(response: Response, limit: number) {
+export async function readBounded(
+  response: Response,
+  limit: number,
+  parse: (text: string) => unknown = JSON.parse,
+) {
   const reader = response.body?.getReader();
   if (!reader) throw new SourceError("Resposta sem conteúdo");
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
@@ -31,13 +35,15 @@ export async function readBounded(response: Response, limit: number) {
   } finally {
     reader.releaseLock();
   }
-  return JSON.parse(output + decoder.decode()) as unknown;
+  return parse(output + decoder.decode());
 }
 
 export async function getSourceJson(
   url: URL,
   host: string,
   options: RequestInit = {},
+  maxAttempts = 2,
+  parse?: (text: string) => unknown,
 ): Promise<unknown> {
   if (
     url.protocol !== "https:" ||
@@ -49,7 +55,7 @@ export async function getSourceJson(
   }
   const headers = new Headers(options.headers);
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let response: Response;
     try {
       response = await fetch(url, {
@@ -59,11 +65,11 @@ export async function getSourceJson(
         headers,
       });
     } catch {
-      if (attempt === 0) continue;
+      if (attempt < maxAttempts) continue;
       throw new SourceError("Ligação à fonte indisponível");
     }
 
-    if (response.ok) return readBounded(response, 512_000);
+    if (response.ok) return readBounded(response, 512_000, parse);
     await response.body?.cancel();
     const retryAfter = response.headers.get("retry-after");
     const retryAt = retryAfter
@@ -71,7 +77,8 @@ export async function getSourceJson(
         ? Date.now() + Number(retryAfter) * 1000
         : Date.parse(retryAfter)
       : undefined;
-    if (response.status >= 500 && attempt === 0 && !retryAfter) continue;
+    if (response.status >= 500 && attempt < maxAttempts && !retryAfter)
+      continue;
     throw new SourceError(
       `Fonte respondeu com HTTP ${response.status}`,
       response.status,

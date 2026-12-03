@@ -2,7 +2,12 @@ import { ContactEmail, projectController } from "../../app/contact";
 import { Database, ExternalLink, ShieldCheck } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/button";
-import { Empty, formatDate, PageHeading } from "../../components/ui/page";
+import {
+  Empty,
+  formatCount,
+  formatDate,
+  PageHeading,
+} from "../../components/ui/page";
 import { useSources } from "../catalog/context";
 import { portugalDivisions } from "@entrevagas/shared";
 import type { Source } from "@entrevagas/shared";
@@ -25,22 +30,24 @@ const sourceLabels: Record<NonNullable<Source["status"]>, string> = {
   STALE: "Atualização em atraso",
   ERROR: "Indisponível",
 };
-const formatCount = (value: number) => value.toLocaleString("pt-PT");
-
 export function Sources() {
-  const { sources, stats, failed, retry } = useSources();
+  const {
+    sources,
+    stats,
+    sourcesFailed,
+    statsFailed,
+    retrySources,
+    retryStats,
+  } = useSources();
   return (
     <div className="prose-page">
-      <PageHeading
-        title="Fontes"
-        intro="Consulta a cobertura em Portugal e o estado das integrações."
-      />
-      {failed && (
+      <PageHeading title="Fontes" />
+      {sourcesFailed && (
         <Empty
           icon={Database}
           title="Estado das fontes indisponível"
           action={
-            <Button variant="outline" onClick={retry}>
+            <Button variant="outline" onClick={retrySources}>
               Tentar novamente
             </Button>
           }
@@ -48,22 +55,37 @@ export function Sources() {
           Não foi possível obter informação sobre as fontes.
         </Empty>
       )}
-      {!failed && !sources && (
+      {!sourcesFailed && !sources && (
         <p role="status" className="collection-caption">
           A carregar fontes…
         </p>
+      )}
+      {statsFailed && (
+        <Empty
+          icon={Database}
+          title="Contagens do catálogo indisponíveis"
+          action={
+            <Button variant="outline" onClick={retryStats}>
+              Tentar obter contagens
+            </Button>
+          }
+        />
       )}
       {stats && (
         <section className="settings-section">
           <h2>Cobertura atual</h2>
           <dl className="summary-details details-grid">
             {[
-              [
-                "Fontes ativas",
-                sources?.filter((source) => source.status === "ACTIVE")
-                  .length ?? 0,
-              ],
-              ["Total de vagas únicas", stats.active],
+              ...(sources
+                ? [
+                    [
+                      "Fontes ativas",
+                      sources.filter((source) => source.status === "ACTIVE")
+                        .length,
+                    ],
+                  ]
+                : []),
+              ["Vagas únicas disponíveis", stats.active],
               ["Vagas em Portugal", stats.domestic],
               ["Remoto internacional elegível", stats.international],
               ["Presenciais em Portugal", stats.onsite],
@@ -194,10 +216,7 @@ export function Sources() {
 export function About() {
   return (
     <div className="prose-page">
-      <PageHeading
-        title="Sobre o EntreVagas"
-        intro="Descobre. Organiza. Avança."
-      />
+      <PageHeading title="Sobre o EntreVagas" />
       <section className="settings-section">
         <h2>Um espaço para a tua procura de emprego</h2>
         <p>

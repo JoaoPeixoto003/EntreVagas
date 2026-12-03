@@ -204,10 +204,9 @@ describe("fontes portuguesas", () => {
   it("tests ITJobs pagination and keeps contacts out of the normalized job", async () => {
     const fetch = vi.fn(async (url: URL) => {
       expect(url.pathname).toBe("/job/list.json");
-      expect(url.searchParams.get("page")).toBe("2");
       return Response.json({
         total: 70,
-        page: 2,
+        page: Number(url.searchParams.get("page")),
         limit: 25,
         results: [itjobs],
       });
@@ -217,7 +216,13 @@ describe("fontes portuguesas", () => {
     expect((await syncSource(env.DB, adapter)).state).toBe("blocked");
     expect(fetch).not.toHaveBeenCalled();
     const page = await adapter.fetchPage("portugal", "2");
-    expect(page.nextCursor).toBe("3");
+    expect(page.nextCursor).toBe("recent:3");
+    expect(
+      (await adapter.fetchPage("portugal", page.nextCursor)).nextCursor,
+    ).toBe("3");
+    expect(
+      fetch.mock.calls.map(([url]) => url.searchParams.get("page")),
+    ).toEqual(["2", "1"]);
     expect(page.jobs[0].content).toMatchObject({
       country: "PT",
       city: "Porto",
@@ -227,6 +232,41 @@ describe("fontes portuguesas", () => {
     });
     expect(JSON.stringify(page)).not.toContain("private@example.org");
     expect(normalizeITJobs({ ...itjobs, state: 5 })).toBeNull();
+    expect(
+      normalizeITJobs({
+        ...itjobs,
+        locations: [{ id: "29", name: "International" }],
+      }),
+    ).toBeNull();
+    expect(
+      normalizeITJobs({ ...itjobs, title: "Gestor de Recursos Humanos" })
+        ?.content.category,
+    ).toBe("Recursos humanos");
+  });
+
+  it("uses only one Jooble request on a transport failure", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      createJoobleAdapter("only-for-isolated-tests").fetchPage("0", null),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the full Jooble ID and accepts an undisclosed company", async () => {
+    const raw = JSON.stringify({
+      totalCount: 1,
+      jobs: [{ ...jooble, id: "9223372036854775807", company: undefined }],
+    }).replace('"9223372036854775807"', "9223372036854775807");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(raw)),
+    );
+    const result = await createJoobleAdapter("fixture").fetchPage("0", null);
+    expect(result.jobs[0]).toMatchObject({
+      reference: { externalId: "9223372036854775807" },
+      content: { companyName: "Empresa por indicar" },
+    });
   });
 
   it("covers the eight source policies with active slots reserved for verified integrations", () => {
@@ -279,56 +319,78 @@ it("publishes only complete snapshots, preserves IDs and expires withdrawn refer
   expect(await getJob(db, id, newer)).toMatchObject({ id, status: "EXPIRED" });
 });
 
-it("requires approval and respects source intervals and stable IDs during repeated imports", async () => {
-  const fixtures = [
-    {
-      adapter: approvedAdapter("itjobs", {
-        ITJOBS_API_KEY: "fixture-local-key",
-        ITJOBS_APPROVAL_REF: "fixture-authorization",
-        ITJOBS_INTERVAL_MINUTES: "240",
-      }),
-      payload: { total: 1, page: 1, limit: 25, results: [itjobs] },
-      job: normalizeITJobs(itjobs),
-    },
-    {
-      adapter: approvedAdapter("jooble", {
-        JOOBLE_API_KEY: "fixture-local-key",
-        JOOBLE_APPROVAL_REF: "fixture-authorization",
-        JOOBLE_INTERVAL_MINUTES: "60",
-      }),
-      payload: { totalCount: 1, jobs: [jooble] },
-      job: normalizeJooble(jooble),
-    },
-  ];
+it("keeps Jooble storage blocked and publishes incremental ITJobs statistics", async () => {
+  const adapter = approvedAdapter("itjobs", {
+    ITJOBS_API_KEY: "fixture-local-key",
+    ITJOBS_APPROVAL_REF: "fixture-authorization",
+    ITJOBS_INTERVAL_MINUTES: "240",
+  });
   expect(
     approvedAdapter("itjobs", { ITJOBS_API_KEY: "fixture-local-key" }),
   ).toBeUndefined();
+  const legacyBindings = {
+    ITJOBS_API_KEY: "fixture-local-key",
+    JOOBLE_API_KEY: "fixture-local-key",
+    JOOBLE_APPROVAL_REF: "fixture-authorization",
+    JOOBLE_INTERVAL_MINUTES: "60",
+  };
+  expect(approvedAdapter("jooble", legacyBindings)).toBeUndefined();
+  const job = normalizeITJobs(itjobs);
+  if (!adapter || !job) throw Error("Adaptador ou anúncio de teste inválido");
+  const fetch = vi.fn(async (url: URL) =>
+    url.pathname.endsWith("/get.json")
+      ? Response.json({ error: { message: "Job not found." } })
+      : Response.json({ total: 1, page: 1, limit: 25, results: [itjobs] }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const now = Date.parse(newer);
   expect(
-    approvedAdapter("jooble", {
-      JOOBLE_API_KEY: "fixture-local-key",
-      JOOBLE_APPROVAL_REF: "fixture-authorization",
-      JOOBLE_INTERVAL_MINUTES: "59",
-    }),
-  ).toBeUndefined();
-  for (const { adapter, payload, job } of fixtures) {
-    if (!adapter || !job) throw Error("Adaptador ou anúncio de teste inválido");
-    const fetch = vi.fn(async () => Response.json(payload));
-    vi.stubGlobal("fetch", fetch);
-    const now = Date.parse(newer);
-    expect((await syncSource(env.DB, adapter, now)).state).toBe("success");
-    expect((await syncSource(env.DB, adapter, now + 1)).state).toBe("skipped");
-    expect(
-      (await syncSource(env.DB, adapter, now + adapter.minimumIntervalMs))
-        .state,
-    ).toBe("success");
-    expect(fetch).toHaveBeenCalledTimes(2);
-    const references = await env.DB.prepare(
-      "SELECT job_id FROM job_sources WHERE source_id=? AND external_id=?",
-    )
-      .bind(job.reference.sourceId, job.reference.externalId)
-      .all<{ job_id: string }>();
-    expect(references.results).toEqual([{ job_id: stableId(job.reference) }]);
-  }
+    (await syncSource(env.DB, createJoobleAdapter("fixture"), now)).state,
+  ).toBe("blocked");
+  expect(await syncSource(env.DB, adapter, now)).toMatchObject({
+    counts: { inserted: 1 },
+  });
+  expect((await syncSource(env.DB, adapter, now + 1)).state).toBe("skipped");
+  const second = await syncSource(
+    env.DB,
+    adapter,
+    now + adapter.minimumIntervalMs,
+  );
+  expect(second).toMatchObject({ counts: { inserted: 0, duplicates: 1 } });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const reference = await env.DB.prepare(
+    "SELECT job_id, checked_at FROM job_sources WHERE source_id=? AND external_id=?",
+  )
+    .bind(job.reference.sourceId, job.reference.externalId)
+    .first();
+  expect(reference).toEqual({
+    job_id: stableId(job.reference),
+    checked_at: newer,
+  });
+
+  const before = await env.DB.prepare(
+    "SELECT json_extract(summary, '$.active') AS active FROM catalog_statistics",
+  ).first<number>("active");
+  const later = now + 25 * 3_600_000;
+  expect((await syncSource(env.DB, adapter, later)).state).toBe("success");
+  expect(fetch.mock.calls.map(([url]) => url.pathname)).toEqual([
+    "/job/list.json",
+    "/job/list.json",
+    "/job/list.json",
+    "/job/get.json",
+  ]);
+  expect(
+    await getJob(
+      env.DB,
+      stableId(job.reference),
+      new Date(later).toISOString(),
+    ),
+  ).toMatchObject({ status: "EXPIRED" });
+  expect(
+    await env.DB.prepare(
+      "SELECT json_extract(summary, '$.active') AS active FROM catalog_statistics",
+    ).first("active"),
+  ).toBe(Number(before) - 1);
 });
 
 it.each([

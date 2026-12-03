@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 const database = process.env.ENTREVAGAS_PRODUCTION_D1_ID;
 const namespace = process.env.ENTREVAGAS_RATE_LIMIT_NAMESPACE;
 const frontend =
-  process.env.ENTREVAGAS_PUBLIC_WEB_ORIGIN ?? "https://entrevagas.pages.dev";
+  process.env.ENTREVAGAS_PUBLIC_WEB_ORIGIN ?? "https://entrevagas.app";
 const input = new URL(
   "../apps/worker/wrangler.production.template.json",
   import.meta.url,

@@ -13,13 +13,13 @@ Espaço pessoal em português de Portugal para descobrir vagas, guardar oportuni
 Usa Node.js 22.13+ ou 24 LTS, npm e Git. A sincronização precisa de ligação à internet. A ingestão integral também usa cURL. O Worker, o D1 e a aplicação correm localmente.
 
 ```bash
-npm install
-npm run db:migrate:local
-npm run sync:okemprego
+npm ci
 npm run dev
 ```
 
 Abre a aplicação em [http://127.0.0.1:5173](http://127.0.0.1:5173). A [API local](http://127.0.0.1:8787/api/health) corre na porta 8787 e o Vite encaminha `/api` para o Worker. Se os dois serviços já estiverem a correr, reutiliza-os. O Playwright usa a porta 5174 num processo separado.
+
+O arranque do Worker aplica as migrações locais pendentes. A cache de Bons Empregos começa vazia após cada reinício. Em desenvolvimento, `npm run sync:local` simula os Cron e pode preencher essa cache.
 
 Com o servidor a correr, executa noutra consola:
 
@@ -27,11 +27,11 @@ Com o servidor a correr, executa noutra consola:
 npm run sync:local
 ```
 
-O comando simula os Crons da Jobicy e do Bons Empregos no Wrangler. Imprime as contagens por fonte, a última sincronização e os totais ativos. O OkEmprego é atualizado separadamente com `npm run sync:okemprego`. Recarrega a página para ver os resultados. Uma nova instalação começa com o catálogo vazio. A configuração inicial e o espaço pessoal também funcionam nesse estado. A leitura do catálogo usa a cache temporária que o Cron tiver preenchido.
+O comando simula os Crons da Jobicy e do Bons Empregos no Wrangler. Imprime as contagens por fonte, a última sincronização e os totais ativos. O OkEmprego é atualizado separadamente com `npm run sync:okemprego`, depois de aplicar `npm run db:migrate:local` se a base ainda não tiver sido inicializada pelo Worker. Recarrega a página para ver os resultados. Uma nova instalação começa com o catálogo vazio. A configuração inicial e o espaço pessoal também funcionam nesse estado. A leitura do catálogo usa a cache temporária que o Cron tiver preenchido.
 
 ### Configuração local
 
-OkEmprego, Bons Empregos e Jobicy funcionam sem chave de API. Jooble Portugal e ITJobs aguardam autorização de reutilização e as respetivas chaves. Todas as variáveis de ambiente estão descritas em [.env.example](.env.example). O identificador D1 em [wrangler.jsonc](apps/worker/wrangler.jsonc) é um valor de desenvolvimento. O Wrangler usa `apps/worker/.wrangler/state` para os dados persistentes. Se acrescentares uma migração, volta a executar `npm run db:migrate:local`.
+OkEmprego, Bons Empregos e Jobicy funcionam sem chave de API. A ITJobs usa uma chave de leitura e a autorização registada para cache local. O ensaio Jooble é apenas de diagnóstico, sem publicação ou retenção de anúncios. Configura as chaves no ficheiro privado `apps/worker/.dev.vars`, conforme o [guia de acesso](docs/SOURCE_ACCESS_GUIDE.md). Todas as variáveis de ambiente estão descritas em [.env.example](.env.example). O identificador D1 em [wrangler.jsonc](apps/worker/wrangler.jsonc) é um valor de desenvolvimento. O Wrangler usa `apps/worker/.wrangler/state` para os dados persistentes. Se acrescentares uma migração, volta a executar `npm run db:migrate:local`.
 
 ## Desenvolvimento
 
@@ -77,6 +77,14 @@ A versão 0.4 mantém o formato JSON v2 até 5 MB e aceita cópias v1. A importa
 
 ## Contacto e estado da candidata
 
-[entrevagas.contacto@gmail.com](mailto:entrevagas.contacto@gmail.com) recebe pedidos de apoio, privacidade, retirada e segurança. [Política de segurança](SECURITY.md) · [Contribuir](CONTRIBUTING.md) · [Alterações](CHANGELOG.md)
+Domínio oficial [entrevagas.app](https://entrevagas.app).
+
+[contacto@entrevagas.app](mailto:contacto@entrevagas.app) recebe pedidos de apoio, privacidade, retirada e segurança. [Política de segurança](SECURITY.md) · [Contribuir](CONTRIBUTING.md) · [Alterações](CHANGELOG.md)
 
 O catálogo público futuro depende das verificações listadas no relatório. As capturas e medições locais estão em `artifacts/sprint5/`. [Limitações conhecidas](docs/KNOWN_LIMITATIONS.md) · [Plano gratuito](docs/FREE_TIER_VALIDATION.md)
+
+## Preparar o repositório
+
+O workflow versionado executa verificações locais no runner, com permissões de leitura e build Worker em dry-run. O importador OkEmprego em `deploy/` é um exemplo inativo. Antes de partilhar o repositório, verificar a árvore, o índice e o histórico local e manter fora do Git credenciais, bases de dados, backups, dumps e artefactos do piloto. As integrações e definições de publicação externas têm verificação própria no [runbook](docs/DEPLOYMENT_RUNBOOK.md).
+
+Na preparação de 3 de dezembro, a revisão do único commit local e da árvore de trabalho não encontrou as duas chaves locais nem ficheiros privados pelos padrões verificados. Repetir a verificação antes de publicar novos commits.

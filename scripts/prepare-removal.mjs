@@ -14,3 +14,6 @@ for (const id of new Set(ids)) {
     `INSERT OR IGNORE INTO catalog_removals (job_id, removed_at) VALUES ('${id}', strftime('%Y-%m-%dT%H:%M:%fZ','now'));`,
   );
 }
+console.log(
+  "UPDATE catalog_statistics SET as_of=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE singleton=1 AND dirty=1;",
+);

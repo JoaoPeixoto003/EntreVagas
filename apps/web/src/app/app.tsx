@@ -111,18 +111,17 @@ export function App() {
             <Route index element={<Home />} />
             <Route path="/inicio" element={<NewWorkspace />} />
             <Route path="/definicoes" element={<Settings theme={theme} />} />
-            <Route element={<RequireProfile />}>
-              <Route element={<CatalogRoutes />}>
+            <Route element={<CatalogRoutes />}>
+              <Route path="/explorar" element={<Collection key="explore" />} />
+              <Route element={<RequireProfile />}>
                 <Route path="/visao-geral" element={<Dashboard />} />
-                <Route
-                  path="/explorar"
-                  element={<Collection key="explore" />}
-                />
                 <Route
                   path="/favoritos"
                   element={<Collection key="saved" saved />}
                 />
               </Route>
+            </Route>
+            <Route element={<RequireProfile />}>
               <Route path="/candidaturas" element={<Applications />} />
             </Route>
           </Route>

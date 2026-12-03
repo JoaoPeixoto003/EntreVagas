@@ -31,7 +31,7 @@ jobs:
         env:
           ENTREVAGAS_PRODUCTION_D1_ID: ${{ vars.ENTREVAGAS_PRODUCTION_D1_ID }}
           ENTREVAGAS_RATE_LIMIT_NAMESPACE: ${{ vars.ENTREVAGAS_RATE_LIMIT_NAMESPACE }}
-          ENTREVAGAS_PUBLIC_WEB_ORIGIN: ${{ vars.ENTREVAGAS_PUBLIC_WEB_ORIGIN || 'https://entrevagas.pages.dev' }}
+          ENTREVAGAS_PUBLIC_WEB_ORIGIN: ${{ vars.ENTREVAGAS_PUBLIC_WEB_ORIGIN || 'https://entrevagas.app' }}
       - name: Validar, importar e verificar
         run: npm run sync:okemprego -- --production
         env:

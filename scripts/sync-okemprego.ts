@@ -10,6 +10,7 @@ import {
 import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { publishCatalogStatisticsSql } from "../apps/worker/src/repositories/catalog-statistics";
 import {
   canonicalKey,
   comparableJobKey,
@@ -193,6 +194,7 @@ async function run() {
   flush();
   statements.push(
     `INSERT INTO okemprego_publish VALUES (${sql(token)},${sql(data.generatedAt)},${sql(received)},${sql(digest)},${data.count},${data.jobs.length});`,
+    publishCatalogStatisticsSql + ";",
   );
   if (prepareOnly) {
     const index = process.argv.indexOf("--prepare");

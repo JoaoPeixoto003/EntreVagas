@@ -29,7 +29,7 @@ export function Empty({
 }: {
   icon: LucideIcon;
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
   action?: ReactNode;
 }) {
   return (
@@ -39,7 +39,7 @@ export function Empty({
       </span>
       <div>
         <h3>{title}</h3>
-        <p>{children}</p>
+        {children && <p>{children}</p>}
       </div>
       {action}
     </div>
@@ -47,6 +47,8 @@ export function Empty({
 }
 
 const formatter = new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium" });
+const quantity = new Intl.NumberFormat("pt-PT", { useGrouping: "always" });
+export const formatCount = (value: number) => quantity.format(value);
 const dateTime = new Intl.DateTimeFormat("pt-PT", {
   dateStyle: "medium",
   timeStyle: "short",

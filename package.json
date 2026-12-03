@@ -23,7 +23,8 @@
     "format:check": "prettier --check .",
     "sync:okemprego": "tsx scripts/sync-okemprego.ts",
     "bench:catalog": "tsx scripts/benchmark-catalog.ts",
-    "bench:matching": "tsx scripts/benchmark-matching.ts"
+    "bench:matching": "tsx scripts/benchmark-matching.ts",
+    "probe:jooble": "tsx scripts/probe-jooble.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

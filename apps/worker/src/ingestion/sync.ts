@@ -68,7 +68,7 @@ export async function getSources(
       };
     }
     const configured =
-      metadata.id === "itjobs" || metadata.id === "jooble"
+      metadata.id === "itjobs"
         ? approvedAdapter(metadata.id, approvals)
         : undefined;
     const row = bySource.get(metadata.id);
@@ -82,6 +82,7 @@ export async function getSources(
           : (metadata.id === "okemprego" ? 24 : 12) * hour);
     return {
       ...metadata,
+      ownerAction: configured ? undefined : metadata.ownerAction,
       status:
         metadata.status === "ACTIVE" || configured
           ? row?.last_successful_at
@@ -160,6 +161,7 @@ export async function syncSource(
         db,
         id,
         new Date(timestamp - 24 * hour).toISOString(),
+        adapter.verificationLimit,
       );
       if (ids.length)
         await persistVerification(db, id, ids, await adapter.verify(ids), now);

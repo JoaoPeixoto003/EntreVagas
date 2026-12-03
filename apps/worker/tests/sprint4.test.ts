@@ -130,7 +130,15 @@ it("keeps Bons listings in memory and rejects expired or disabled data", async (
     );
   const snapshot = await bonsSnapshot(namespace);
   expect(snapshot.attempt).toBeNull();
-  expect((await app("/api/temporary")).status).toBe(503);
+  const cold = await app("/api/temporary");
+  expect(cold.status).toBe(503);
+  expect(Number(cold.headers.get("Retry-After"))).toBeGreaterThanOrEqual(60);
+  expect(cold.headers.get("Access-Control-Expose-Headers")).toContain(
+    "Retry-After",
+  );
+  const durable = await app("/api/catalog");
+  expect(durable.status).toBe(200);
+  const durableCount = (await durable.json<{ active: number }>()).active;
   expect((await stub.fetch("https://bons.internal/refresh")).status).toBe(405);
   const marker = "Bons synthetic listing for retention review";
   await runInDurableObject(stub, async (instance, state) => {
@@ -175,6 +183,9 @@ it("keeps Bons listings in memory and rejects expired or disabled data", async (
     serverTime: expect.any(String),
     jobs: [{ title: marker }],
   });
+  expect(await (await app("/api/catalog")).json()).toMatchObject({
+    active: durableCount + 1,
+  });
   expect(
     await env.DB.prepare(
       "SELECT count(*) FROM jobs WHERE instr(content, ?) > 0",
@@ -189,6 +200,9 @@ it("keeps Bons listings in memory and rejects expired or disabled data", async (
     fixture.cache = { jobs: [], until: Date.now() - 1 };
   });
   expect((await app("/api/temporary")).status).toBe(503);
+  expect(await (await app("/api/catalog")).json()).toMatchObject({
+    active: durableCount,
+  });
   expect((await bonsSnapshot(namespace)).jobs).toEqual([]);
   expect(await (await app("/api/temporary", "false")).json()).toMatchObject({
     enabled: false,

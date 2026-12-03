@@ -13,5 +13,6 @@ export type JobSourceAdapter = {
   minimumIntervalMs: number;
   feeds: readonly string[];
   fetchPage(feed: string, cursor: string | null): Promise<SourcePage>;
+  verificationLimit?: number;
   verify?(ids: string[]): Promise<Map<string, "active" | "closed" | "unknown">>;
 };

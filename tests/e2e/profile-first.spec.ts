@@ -7,7 +7,9 @@ test("defaults to the profile, switches to the complete catalog and reacts to a 
 }) => {
   await mockJobs(page);
   await initialize(page);
-  await expect(page.getByText(/1 vaga relevante para ti/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /^1 Por analisar/ }),
+  ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Navegação principal" })
     .getByRole("link", { name: "Explorar" })

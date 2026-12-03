@@ -14,7 +14,7 @@
     { "tag": "bons-cache-v1", "new_sqlite_classes": ["BonsCache"] }
   ],
   "vars": {
-    "PUBLIC_WEB_ORIGIN": "https://entrevagas.pages.dev",
+    "PUBLIC_WEB_ORIGIN": "https://entrevagas.app",
     "PUBLIC_CATALOG_CACHE": "true",
     "PUBLIC_WEB_ONLY": "true",
     "BONS_ENABLED": "false"

@@ -1,6 +1,6 @@
 # Questões jurídicas de lançamento · v1.0.0-rc.1
 
-A identificação pública aprovada é João Miguel Maneta Peixoto, responsável pelo EntreVagas, projeto pessoal, independente, gratuito e sem fins comerciais. O canal de contacto é `entrevagas.contacto@gmail.com`. A [Política de Privacidade](PRIVACY.md) e os [Termos de Utilização](TERMS.md) incorporam os ajustes pedidos após a revisão do proprietário.
+A identificação pública aprovada é João Miguel Maneta Peixoto, responsável pelo EntreVagas, projeto pessoal, independente, gratuito e sem fins comerciais. O canal de contacto é `contacto@entrevagas.app`. A [Política de Privacidade](PRIVACY.md) e os [Termos de Utilização](TERMS.md) incorporam os ajustes pedidos após a revisão do proprietário.
 
 ## Requisitos verificados
 

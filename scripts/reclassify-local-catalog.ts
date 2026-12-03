@@ -1,3 +1,4 @@
+import { publishCatalogStatisticsSql } from "../apps/worker/src/repositories/catalog-statistics";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,7 +64,13 @@ if (apply && updates.length) {
   const directory = mkdtempSync(join(tmpdir(), "entrevagas-categories-"));
   try {
     const file = join(directory, "update.sql");
-    writeFileSync(file, updates.map(({ sql }) => sql).join("\n"));
+    writeFileSync(
+      file,
+      [
+        ...updates.map(({ sql }) => sql),
+        publishCatalogStatisticsSql + ";",
+      ].join("\n"),
+    );
     const results = d1("--file", file);
     if (!Array.isArray(results) || results.some((item) => !item.success))
       throw new Error("Falha na atualização do D1 local.");

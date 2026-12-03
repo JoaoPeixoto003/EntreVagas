@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { jobContent } from "@entrevagas/shared";
 import { comparableJobKey } from "../apps/worker/src/deduplication/identity";
+import { publishCatalogStatisticsSql } from "../apps/worker/src/repositories/catalog-statistics";
 
 const pass = process.argv[2];
 if (!["initial", "refresh", "incomplete"].includes(pass))
@@ -55,3 +56,4 @@ console.log(
 console.log(
   `INSERT INTO okemprego_publish VALUES (${quote(token)},${quote(posted)},${quote(posted)},${quote(digest)},${items.length},${items.length + (pass === "incomplete" ? 1 : 0)});`,
 );
+console.log(publishCatalogStatisticsSql + ";");

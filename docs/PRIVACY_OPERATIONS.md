@@ -2,6 +2,8 @@
 
 Procedimento para o responsável. Validar com pedidos sintéticos antes da abertura. A caixa de contacto é Gmail pessoal. A proposta de 90 dias aplica-se às cópias sob controlo do EntreVagas.
 
+O endereço público é `contacto@entrevagas.app`. Preservar a caixa de destino já configurada no Email Routing. Em ensaio autorizado, verificar a receção e o endereço visível nas respostas com uma mensagem sintética. A mudança do endereço público mantém pendente a avaliação do tratamento na caixa de destino.
+
 ## Receção, resposta e eliminação
 
 1. **Receção.** Verificar a caixa e o spam diariamente. Registar num controlo local de acesso restrito uma referência interna, a data de receção, o tipo de pedido, o prazo e o estado. Manter o conteúdo na conversa do pedido. Usar palavras-passe únicas, autenticação multifator e acesso exclusivo por pessoas autorizadas. Evitar encaminhamentos automáticos, cópias em Drive, Takeout e aplicações sincronizadas. Confirmar a identidade apenas quando necessário, com dados mínimos.

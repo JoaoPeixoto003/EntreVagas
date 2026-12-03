@@ -18,16 +18,16 @@ export const sourceRegistry: Entry[] = [
     coverage: "Pesquisa regional em várias áreas.",
     status: "PENDING_PERMISSION",
     ownerAction:
-      "Pedido pendente até haver um URL público confirmado do EntreVagas.",
+      "Chave obtida. Falta confirmar as condições de cache e distribuição. Disponível apenas para validação local.",
   },
   {
     id: "itjobs",
     name: "ITJobs",
     url: "https://www.itjobs.pt/api/",
     coverage: "Emprego tecnológico em Portugal.",
-    status: "PENDING_PERMISSION",
+    status: "READY_AWAITING_CREDENTIALS",
     ownerAction:
-      "Pedido tratado pelo proprietário. Aguardar as condições de reutilização e a disponibilização segura das credenciais.",
+      "Autorização de cache recebida em 02/12/2026. A configurar a sincronização local.",
   },
   {
     id: "bep",

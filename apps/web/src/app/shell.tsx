@@ -10,6 +10,7 @@ import {
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Suspense, useEffect } from "react";
 import { Button } from "../components/ui/button";
+import { projectOrigin } from "./contact";
 import type { useTheme } from "./theme";
 
 const navigation = [
@@ -18,6 +19,14 @@ const navigation = [
   { to: "/candidaturas", label: "Candidaturas", icon: BriefcaseBusiness },
   { to: "/favoritos", label: "Favoritos", icon: Heart },
 ];
+const publicPaths = new Set([
+  "/",
+  "/explorar",
+  "/fontes",
+  "/sobre",
+  "/privacidade",
+  "/termos",
+]);
 
 export function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const { pathname } = useLocation();
@@ -26,6 +35,11 @@ export function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, [pathname]);
   return (
     <>
+      {publicPaths.has(pathname) ? (
+        <link rel="canonical" href={new URL(pathname, projectOrigin).href} />
+      ) : (
+        <meta name="robots" content="noindex" />
+      )}
       <a href="#main-content" className="skip-link">
         Saltar para o conteúdo
       </a>

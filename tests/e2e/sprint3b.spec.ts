@@ -117,6 +117,7 @@ test("manages URL-free local opportunities, interviews and actions, and exports 
     .getByRole("combobox", { name: "Estado", exact: true })
     .selectOption("INTERVIEW");
   await dialog.getByRole("button", { name: "Guardar alterações" }).click();
+  await expect(dialog).toBeHidden();
   await page.reload();
   await page
     .getByRole("heading", { name: manualName + " revista", exact: true })

@@ -24,6 +24,17 @@ export type BonsSnapshot = {
 
 const minimumGap = 60_000;
 export const bonsCron = "*/30 * * * *";
+const refreshInterval = 30 * minimumGap;
+
+export function bonsRetryAfter(
+  attempt: BonsSnapshot["attempt"],
+  now = Date.now(),
+) {
+  const next = Math.max(now + minimumGap, attempt?.nextAt ?? 0);
+  return Math.ceil(
+    (Math.ceil(next / refreshInterval) * refreshInterval - now) / 1000,
+  );
+}
 
 export class BonsCache extends DurableObject<{ DB: D1Database }> {
   private cache: { jobs: Job[]; until: number } | null = null;
@@ -179,21 +190,22 @@ export class BonsCache extends DurableObject<{ DB: D1Database }> {
       });
       await this.refresh;
     }
-    const now = new Date().toISOString();
-    if (this.cache && new Date(this.cache.until).toISOString() <= now)
-      this.cache = null;
     const removed = this.cache
       ? new Set(await removedIds(this.env.DB))
       : new Set<string>();
+    const attempt = (await this.ctx.storage.get<Attempt>("attempt")) ?? null;
+    const currentTime = Date.now();
+    if (this.cache && this.cache.until <= currentTime) this.cache = null;
     if (this.cache && removed.size)
       this.cache.jobs = this.cache.jobs.filter(({ id }) => !removed.has(id));
+    const now = new Date(currentTime).toISOString();
     const snapshot: BonsSnapshot = {
       jobs:
         this.cache?.jobs.filter(
           (job) => !job.expiresAt || job.expiresAt > now,
         ) ?? [],
       expiresAt: this.cache ? new Date(this.cache.until).toISOString() : null,
-      attempt: (await this.ctx.storage.get<Attempt>("attempt")) ?? null,
+      attempt,
     };
     return Response.json(snapshot, {
       headers: { "Cache-Control": "no-store" },

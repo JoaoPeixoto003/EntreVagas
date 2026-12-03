@@ -1,8 +1,8 @@
 import { categories as allCategories } from "@entrevagas/shared";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Compass, Heart, Search } from "lucide-react";
-import { useLocation } from "react-router";
-import { PageHeading, Empty } from "../../components/ui/page";
+import { Link, useLocation } from "react-router";
+import { PageHeading, Empty, formatCount } from "../../components/ui/page";
 import { Button } from "../../components/ui/button";
 import { useWorkspace } from "../../storage/context";
 import { jobStatuses } from "../../storage/schema";
@@ -15,7 +15,7 @@ import { JobList } from "./job-list";
 import type { Selection } from "./job-list";
 import { createMatcher } from "../matching/match";
 import type { JobEntry } from "./job-entry";
-import { CatalogFeedback } from "./catalog-feedback";
+import { CatalogFeedback, PartialCatalog } from "./catalog-feedback";
 import { JobDetails } from "./job-details";
 import { SavedSearchControls } from "./saved-searches";
 import { ManualOpportunityDialog } from "../applications/manual-opportunity";
@@ -26,8 +26,10 @@ import type { SavedSearch } from "../../storage/search-schema";
 export function Collection({ saved = false }: { saved?: boolean }) {
   const catalog = useCatalog();
   const workspace = useWorkspace();
+  const hasProfile = workspace.profile !== null;
   const location = useLocation();
   const target = location.state as {
+    query?: string;
     status?: JobStatus;
     searchId?: string;
     openSearches?: boolean;
@@ -39,7 +41,7 @@ export function Collection({ saved = false }: { saved?: boolean }) {
     ? workspace.savedSearches.find(({ id }) => id === searchId)
     : undefined;
   const [mode, setMode] = useState<"profile" | "all">(() => {
-    if (saved || target?.searchId) return "all";
+    if (saved || !hasProfile || target?.searchId) return "all";
     if (target?.mode || target?.domesticOnly) return target.mode ?? "all";
     try {
       if (localStorage.getItem("entrevagas.discoveryMode") === "all")
@@ -60,10 +62,14 @@ export function Collection({ saved = false }: { saved?: boolean }) {
   );
   const [overrides, setOverrides] = useState<Partial<Filters>>(
     () =>
-      activeSearch?.filters ??
-      (target?.status && Object.hasOwn(jobStatuses, target.status)
-        ? { states: [target.status] }
-        : {}),
+      activeSearch?.filters ?? {
+        ...(target?.status && Object.hasOwn(jobStatuses, target.status)
+          ? { states: [target.status] }
+          : {}),
+        ...(!saved && typeof target?.query === "string"
+          ? { query: target.query.trim().slice(0, 180) }
+          : {}),
+      },
   );
   const filters = useMemo(
     () => ({ ...defaults, ...overrides }),
@@ -235,6 +241,9 @@ export function Collection({ saved = false }: { saved?: boolean }) {
   const loadingIndex = catalog.busy || catalog.more || catalog.failed;
   const temporaryUnavailable =
     includesTemporary && (catalog.temporaryFailed || catalog.temporaryPending);
+  const partial = !saved && (loadingIndex || temporaryUnavailable);
+  const showingCount =
+    !resultPending && (saved || catalog.loaded || list.length > 0);
   const favoriteJobs = useMemo(
     () => (saved ? items.map((item) => item.snapshot) : catalog.jobs),
     [saved, items, catalog.jobs],
@@ -246,101 +255,127 @@ export function Collection({ saved = false }: { saved?: boolean }) {
     <>
       <PageHeading
         title={saved ? "Favoritos" : "Explorar vagas"}
-        intro={
-          saved
-            ? "Revê as oportunidades que guardaste para mais tarde."
-            : "Encontra oportunidades por função, empresa ou competência."
+        action={
+          !hasProfile && (
+            <Button asChild variant="outline">
+              <Link to="/inicio">Configurar perfil</Link>
+            </Button>
+          )
         }
       />
-      {!saved && (
-        <div className="discovery-controls">
-          <div
-            className="discovery-modes"
-            role="group"
-            aria-label="Modo de descoberta"
-          >
-            <Button
-              size="small"
-              variant="ghost"
-              aria-pressed={mode === "profile"}
-              onClick={() => {
-                if (mode !== "profile") restoreProfile();
-              }}
+      <section className="discovery-panel" aria-label="Pesquisa e filtros">
+        <label className="search-box">
+          <Search size={19} aria-hidden="true" />
+          <span className="sr-only">
+            {saved ? "Pesquisar favoritos" : "Pesquisar vagas"}
+          </span>
+          <input
+            type="search"
+            value={filters.query}
+            maxLength={180}
+            placeholder={
+              saved ? "Pesquisar favoritos…" : "Função, empresa ou competência"
+            }
+            onChange={(event) =>
+              updateFilters({ ...filters, query: event.target.value })
+            }
+          />
+        </label>
+        {!saved && hasProfile && (
+          <div className="discovery-controls">
+            <div
+              className="discovery-modes"
+              role="group"
+              aria-label="Modo de descoberta"
             >
-              Para ti
+              <Button
+                size="small"
+                variant="ghost"
+                aria-pressed={mode === "profile"}
+                onClick={() => {
+                  if (mode !== "profile") restoreProfile();
+                }}
+              >
+                Para ti
+              </Button>
+              <Button
+                size="small"
+                variant="ghost"
+                aria-pressed={mode === "all"}
+                onClick={() => changeMode("all")}
+              >
+                Todas as vagas
+              </Button>
+            </div>
+            <Button size="small" variant="ghost" onClick={restoreProfile}>
+              {mode === "profile"
+                ? "Restaurar preferências"
+                : "Aplicar preferências do perfil"}
             </Button>
-            <Button
-              size="small"
-              variant="ghost"
-              aria-pressed={mode === "all"}
-              onClick={() => changeMode("all")}
-            >
-              Todas as vagas
-            </Button>
+            {mode === "profile" &&
+              selectedCategories.some((area) => area !== "unknown") && (
+                <label className="scope-check">
+                  <input
+                    type="checkbox"
+                    checked={selectedCategories.includes("unknown")}
+                    onChange={(event) => {
+                      const approvedAreas = filters.categories ?? [];
+                      const categories = approvedAreas.length
+                        ? approvedAreas.filter((area) => area !== "unknown")
+                        : allCategories.filter(
+                            (area) => area === filters.category,
+                          );
+                      updateFilters({
+                        ...filters,
+                        category: "",
+                        categories: event.target.checked
+                          ? [...categories, "unknown"]
+                          : categories,
+                      });
+                    }}
+                  />
+                  Incluir vagas sem área identificada
+                </label>
+              )}
           </div>
-          {mode === "profile" &&
-            selectedCategories.some((area) => area !== "unknown") && (
-              <label className="scope-check">
-                <input
-                  type="checkbox"
-                  checked={selectedCategories.includes("unknown")}
-                  onChange={(event) => {
-                    const approvedAreas = filters.categories ?? [];
-                    const categories = approvedAreas.length
-                      ? approvedAreas.filter((area) => area !== "unknown")
-                      : allCategories.filter(
-                          (area) => area === filters.category,
-                        );
-                    updateFilters({
-                      ...filters,
-                      category: "",
-                      categories: event.target.checked
-                        ? [...categories, "unknown"]
-                        : categories,
-                    });
-                  }}
-                />
-                Incluir vagas sem área identificada
-              </label>
-            )}
-          <Button size="small" variant="ghost" onClick={restoreProfile}>
-            {mode === "profile"
-              ? "Restaurar preferências"
-              : "Aplicar preferências do perfil"}
-          </Button>
-        </div>
-      )}
-      {!saved && (
-        <SavedSearchControls
-          openInitially={target?.openSearches}
+        )}
+        <CatalogToolbar
           filters={filters}
-          active={activeSearch}
-          onApply={applySearch}
-          onClear={() => setSearchId(undefined)}
+          setFilters={updateFilters}
+          jobs={favoriteJobs}
+          onReset={clearFilters}
+          saved={saved}
         />
-      )}
-      <CatalogToolbar
-        filters={filters}
-        setFilters={updateFilters}
-        jobs={favoriteJobs}
-        onReset={clearFilters}
-        saved={saved}
-      />
+        {!saved && hasProfile && (
+          <SavedSearchControls
+            openInitially={target?.openSearches}
+            filters={filters}
+            active={activeSearch}
+            onApply={applySearch}
+            onClear={() => setSearchId(undefined)}
+          />
+        )}
+      </section>
       <div className="collection-toolbar">
-        <h2 aria-live="polite">
-          {resultPending
-            ? "A aplicar a pesquisa…"
-            : !saved && !list.length && !catalog.loaded && loadingIndex
-              ? catalog.failed
-                ? "Catálogo indisponível"
-                : "A carregar vagas…"
-              : (list.length === 1
+        <div className="result-count">
+          <h2 aria-live="polite">
+            {resultPending
+              ? "A pesquisar…"
+              : !showingCount && loadingIndex
+                ? catalog.failed
+                  ? "Catálogo indisponível"
+                  : "A carregar vagas…"
+                : list.length === 1
                   ? "1 vaga"
-                  : `${list.length.toLocaleString("pt-PT")} vagas`) +
-                (!saved && (loadingIndex || temporaryUnavailable)
-                  ? " na parte disponível"
-                  : "")}
-        </h2>
+                  : `${formatCount(list.length)} vagas`}
+            {showingCount && partial && (
+              <span className="sr-only"> na parte disponível</span>
+            )}
+          </h2>
+          {showingCount && partial && (
+            <PartialCatalog includeTemporary={includesTemporary} />
+          )}
+        </div>
         <div className="collection-selects">
           {!saved && (
             <label className="sort-control">
@@ -403,11 +438,11 @@ export function Collection({ saved = false }: { saved?: boolean }) {
             Mostrar mais vagas
           </Button>
           <span>
-            A mostrar {limit} de {list.length.toLocaleString("pt-PT")}
+            {formatCount(limit)} de {formatCount(list.length)}
           </span>
         </div>
       )}
-      <CatalogFeedback includeTemporary={includesTemporary} />
+      <CatalogFeedback />
       {!list.length &&
         !resultPending &&
         (saved || (!loadingIndex && !temporaryUnavailable)) && (
@@ -433,11 +468,13 @@ export function Collection({ saved = false }: { saved?: boolean }) {
               ) : undefined
             }
           >
-            {filtered
-              ? "Experimenta alargar os critérios ou mudar o estado selecionado."
-              : saved
-                ? "Quando uma oportunidade te interessar, usa o coração para a guardar aqui."
-                : "As oportunidades aparecem após uma sincronização bem-sucedida das fontes ativas."}
+            {filtered ? null : saved ? (
+              "Usa o coração junto a uma vaga para a guardar."
+            ) : (
+              <Link className="text-link" to="/fontes">
+                Consultar fontes
+              </Link>
+            )}
           </Empty>
         )}
       {selection && manual && (

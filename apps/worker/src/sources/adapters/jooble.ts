@@ -26,10 +26,10 @@ const identity = {
   coverage: "Pesquisa em Portugal.",
 };
 const vacancy = z.object({
-  id: z.number().safe().int().positive(),
+  id: z.union([z.number().safe().int(), z.string().regex(/^-?\d{1,20}$/)]),
   title: z.string().min(1),
   location: z.string(),
-  company: z.string().min(1),
+  company: z.string().nullish(),
   link: httpsUrl,
   type: z.string().nullish(),
   salary: z.string().nullish(),
@@ -38,6 +38,22 @@ const reply = z.object({
   totalCount: z.number().int().nonnegative(),
   jobs: z.array(z.unknown()).max(pageSize),
 });
+
+function parseJoobleJson(text: string) {
+  const parse = JSON.parse as (
+    text: string,
+    reviver: (
+      key: string,
+      value: unknown,
+      context?: { source?: string },
+    ) => unknown,
+  ) => unknown;
+  return parse(text, (key, value, context) =>
+    key === "id" && typeof value === "number" && !Number.isSafeInteger(value)
+      ? (context?.source ?? value)
+      : value,
+  );
+}
 const queries = [
   "administrativo",
   "enfermeiro",
@@ -78,7 +94,7 @@ export function normalizeJooble(raw: unknown): IncomingJob | null {
   const type = normalizeText(item.type ?? "");
   const content = jobContent.parse({
     title,
-    companyName: cleanText(item.company, 140),
+    companyName: cleanText(item.company ?? "", 140) || "Empresa por indicar",
     category: classifyCategory(title, []),
     sector: null,
     country: "PT",
@@ -123,7 +139,7 @@ export function createJoobleAdapter(apiKey: string): JobSourceAdapter {
   return {
     metadata: identity,
     compliance: "PENDING_PERMISSION",
-    // The scheduler can issue at most 24 page requests / UTC day before bounded transport retries.
+    // Available for explicit, non-persistent checks. There is no scheduled Jooble sync.
     minimumIntervalMs: 3_600_000,
     feeds: routes.map((_, index) => String(index)),
     async fetchPage(feed, cursor) {
@@ -151,6 +167,8 @@ export function createJoobleAdapter(apiKey: string): JobSourceAdapter {
               radius: "0",
             }),
           },
+          1,
+          parseJoobleJson,
         ),
       );
       let rejected = 0;

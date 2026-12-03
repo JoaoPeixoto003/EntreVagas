@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { initialize, mockJobs } from "./setup-workspace";
 import { alpha } from "../fixtures/jobs";
 
-const email = "mailto:entrevagas.contacto@gmail.com";
+const email = "mailto:contacto@entrevagas.app";
 
 test("the legal routes deep link, display the official contact and fit 320px in both themes", async ({
   page,
@@ -16,6 +16,10 @@ test("the legal routes deep link, display the official contact and fit 320px in 
     ["/fontes", "Fontes"],
   ]) {
     await page.goto(path);
+    await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      `https://entrevagas.app${path}`,
+    );
     await expect(
       page.getByRole("heading", { name: title, exact: true }),
     ).toBeVisible();
