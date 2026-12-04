@@ -7,7 +7,7 @@ import { Button } from "../../components/ui/button";
 import { useWorkspace } from "../../storage/context";
 import { jobStatuses } from "../../storage/schema";
 import type { JobStatus } from "../../storage/schema";
-import { CatalogContext, useCatalogSession } from "./context";
+import { CatalogContext, useCatalogSession, useCatalogTotals } from "./context";
 import { catalogSearchRequest } from "./search-request";
 import { isTemporaryReference } from "../../storage/job-reference";
 import { CatalogToolbar } from "./filters-ui";
@@ -27,6 +27,7 @@ import type { SavedSearch } from "../../storage/search-schema";
 
 export function Collection({ saved = false }: { saved?: boolean }) {
   const workspace = useWorkspace();
+  const totals = useCatalogTotals(!saved);
   const hasProfile = workspace.profile !== null;
   const location = useLocation();
   const target = location.state as {
@@ -269,10 +270,13 @@ export function Collection({ saved = false }: { saved?: boolean }) {
     .map((item) =>
       !hasAffinity && item.job ? { ...item, match: matcher(item.job) } : item,
     );
-  const filtered = Object.entries(filters).some(
+  const hasFilters = Object.entries(filters).some(
     ([key, value]) =>
-      key !== "sort" && (Array.isArray(value) ? !!value.length : !!value),
+      key !== "international" &&
+      key !== "sort" &&
+      (Array.isArray(value) ? !!value.length : !!value),
   );
+  const filtered = hasFilters || filters.international;
   const resultPending = searchQuery !== filters.query;
   const loadingIndex =
     catalog.busy || catalog.more || catalog.failed || catalog.refineRequired;
@@ -281,6 +285,43 @@ export function Collection({ saved = false }: { saved?: boolean }) {
   const partial = !saved && (loadingIndex || temporaryUnavailable);
   const showingCount =
     !resultPending && (saved || catalog.loaded || list.length > 0);
+  const scopedOnly = mode === "all" && !hasFilters;
+  const scopedTotal =
+    scopedOnly && totals
+      ? filters.international
+        ? totals.active
+        : totals.domestic
+      : undefined;
+  const filteredTotal =
+    scopedTotal ??
+    (showingCount &&
+    remotePages &&
+    catalog.firstPageComplete &&
+    !partial &&
+    !selectedStates?.length
+      ? list.length
+      : undefined);
+  // Results and statistics are requested independently. If a listing was
+  // published between requests, the loaded rows take precedence.
+  const resultTotal =
+    filteredTotal !== undefined && filteredTotal >= list.length
+      ? filteredTotal
+      : undefined;
+  const loadedSuffix =
+    shown.length !== list.length
+      ? ` · ${formatCount(list.length)} carregadas`
+      : "";
+  const resultScope =
+    scopedOnly &&
+    !filters.international &&
+    totals &&
+    totals.domestic !== totals.active
+      ? " em Portugal"
+      : "";
+  const progress =
+    resultTotal === undefined
+      ? `A mostrar ${formatCount(shown.length)} ${shown.length === 1 ? "vaga" : "vagas"}${loadedSuffix} · ${scopedOnly ? "Total indisponível" : "Total filtrado indisponível"}`
+      : `A mostrar ${formatCount(shown.length)} de ${formatCount(resultTotal)} ${resultTotal === 1 ? "vaga" : "vagas"}${resultScope}${loadedSuffix}`;
   const favoriteJobs = useMemo(
     () => (saved ? items.map((item) => item.snapshot) : catalog.jobs),
     [saved, items, catalog.jobs],
@@ -396,21 +437,36 @@ export function Collection({ saved = false }: { saved?: boolean }) {
       <div className="collection-toolbar">
         <div className="result-count">
           <h2 aria-live="polite">
-            {resultPending
-              ? "A pesquisar…"
-              : !showingCount && loadingIndex
-                ? catalog.failed
-                  ? "Catálogo indisponível"
-                  : "A carregar vagas…"
-                : list.length === 1
-                  ? "1 vaga"
-                  : `${formatCount(list.length)} vagas`}
-            {showingCount && partial && (
-              <span className="sr-only"> na parte disponível</span>
-            )}
+            {totals
+              ? totals.active === 1
+                ? "1 vaga disponível"
+                : `${formatCount(totals.active)} vagas disponíveis`
+              : resultPending
+                ? "A pesquisar…"
+                : !showingCount && loadingIndex
+                  ? catalog.failed
+                    ? "Catálogo indisponível"
+                    : "A carregar vagas…"
+                  : list.length === 1
+                    ? !saved && partial
+                      ? "1 vaga carregada"
+                      : "1 vaga"
+                    : `${formatCount(list.length)} vagas${!saved && partial ? " carregadas" : ""}`}
           </h2>
-          {showingCount && partial && (
-            <PartialCatalog includeTemporary={includesTemporary} />
+          {showingCount &&
+            partial &&
+            (!totals ||
+              catalog.failed ||
+              temporaryUnavailable ||
+              catalog.refineRequired) && (
+              <PartialCatalog includeTemporary={includesTemporary} />
+            )}
+          {!saved && (
+            <p className="result-progress" role="status">
+              {resultPending
+                ? totals && "A pesquisar…"
+                : showingCount && progress}
+            </p>
           )}
         </div>
         <div className="collection-selects">
@@ -474,9 +530,11 @@ export function Collection({ saved = false }: { saved?: boolean }) {
           >
             Mostrar mais vagas
           </Button>
-          <span>
-            {formatCount(limit)} de {formatCount(list.length)}
-          </span>
+          {saved && (
+            <span>
+              {formatCount(limit)} de {formatCount(list.length)}
+            </span>
+          )}
         </div>
       )}
       <CatalogFeedback showMore={limit >= list.length} />

@@ -35,6 +35,9 @@ export async function initialize(page: Page) {
 }
 
 export async function mockJobs(page: Page) {
+  await page.route("**/api/catalog", (route) =>
+    route.fulfill({ json: { totals: { active: 2, domestic: 2 } } }),
+  );
   await page.route("**/api/temporary", (route) =>
     route.fulfill({ json: { jobs: [], expiresAt: null } }),
   );

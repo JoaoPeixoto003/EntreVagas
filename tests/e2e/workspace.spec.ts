@@ -54,7 +54,7 @@ test("onboards, filters, saves, discards, recovers and tracks applications witho
     .getByRole("textbox", { name: "Competência", exact: true })
     .fill("React");
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
-  await expect(page.getByRole("heading", { name: "1 vaga" })).toBeVisible();
+  await expect(page.getByText(/^A mostrar 1 vaga/)).toBeVisible();
 
   await page.getByRole("button", { name: alpha.title, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: alpha.title });
@@ -167,6 +167,7 @@ test("onboards, filters, saves, discards, recovers and tracks applications witho
     expect([
       "/api/jobs",
       "/api/jobs/" + alpha.id,
+      "/api/catalog",
       "/api/temporary",
       "/api/removals",
     ]).toContain(url.pathname);
@@ -183,6 +184,7 @@ test("onboards, filters, saves, discards, recovers and tracks applications witho
         ].includes(key),
       ),
     ).toBe(true);
+    if (url.pathname === "/api/catalog") expect(url.search).toBe("");
     expect(request.method).toBe("GET");
     expect(request.body).toBeNull();
   }
@@ -364,6 +366,9 @@ test("checks expiry of a favorite on demand without downloading a catalog page",
 test("filters Portuguese workplace geography separately from international remote eligibility", async ({
   page,
 }) => {
+  await page.route("**/api/catalog", (route) =>
+    route.fulfill({ json: { totals: { active: 3, domestic: 2 } } }),
+  );
   await page.route("**/api/temporary", (route) =>
     route.fulfill({ json: { jobs: [], expiresAt: null } }),
   );
@@ -394,7 +399,7 @@ test("filters Portuguese workplace geography separately from international remot
     .click();
   await page.getByRole("button", { name: "Todas as vagas" }).click();
   await expect(
-    page.getByRole("heading", { name: "2 vagas", exact: true }),
+    page.getByText("A mostrar 2 de 2 vagas em Portugal", { exact: true }),
   ).toBeVisible();
   const lookup = (title: string) =>
     page.getByRole("button", { name: title, exact: true });
@@ -434,19 +439,14 @@ test("filters Portuguese workplace geography separately from international remot
     route.fulfill({ status: 503 }),
   );
   await page.reload();
-  await expect(
-    page.getByRole("heading", {
-      name: "2 vagas na parte disponível",
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(page.locator(".partial-catalog summary")).toBeVisible();
   await page.getByRole("button", { name: "Filtros", exact: true }).click();
   await page
     .getByRole("combobox", { name: "Fonte", exact: true })
     .selectOption("fixture");
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
   await expect(
-    page.getByRole("heading", { name: "2 vagas", exact: true }),
+    page.getByText("A mostrar 2 de 2 vagas", { exact: true }),
   ).toBeVisible();
 });
 

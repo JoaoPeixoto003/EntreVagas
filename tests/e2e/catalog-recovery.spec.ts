@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { temporary } from "../fixtures/jobs";
+import { alpha, temporary } from "../fixtures/jobs";
 import { mockJobs } from "./setup-workspace";
 
 const source = {
@@ -140,4 +140,53 @@ test("uses the Nordic Green cursors selectively and offers a persistent native o
   } finally {
     await touch.close();
   }
+});
+
+test("distinguishes published, loaded and filtered vacancies without extra page requests", async ({
+  page,
+}) => {
+  let summaryRequests = 0;
+  const pageSizes: string[] = [];
+  await page.route("**/api/catalog", (route) => {
+    summaryRequests++;
+    return route.fulfill({
+      json: { totals: { active: 9709, domestic: 9697 } },
+    });
+  });
+  await page.route("**/api/temporary", (route) =>
+    route.fulfill({ json: { jobs: [], expiresAt: null, enabled: false } }),
+  );
+  await page.route("**/api/jobs?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    pageSizes.push(params.get("limit")!);
+    const q = params.get("q");
+    return route.fulfill({
+      json: {
+        jobs: Array.from({ length: q === "Frontend" ? 1 : 75 }, (_, index) => ({
+          ...alpha,
+          id: "counter-" + index,
+        })),
+        nextCursor: q === "Frontend" ? null : "next",
+      },
+    });
+  });
+  await page.goto("/explorar");
+  await expect(
+    page.getByRole("heading", { name: "9 709 vagas disponíveis" }),
+  ).toBeVisible();
+  await expect(page.locator(".result-progress")).toHaveText(
+    "A mostrar 30 de 9 697 vagas em Portugal · 75 carregadas",
+  );
+  expect(pageSizes).toEqual(["75"]);
+  const search = page.getByRole("searchbox", { name: "Pesquisar vagas" });
+  await search.fill("Front");
+  await expect(page.locator(".result-progress")).toContainText(
+    "Total filtrado indisponível",
+  );
+  await search.fill("Frontend");
+  await expect(page.locator(".result-progress")).toHaveText(
+    "A mostrar 1 de 1 vaga",
+  );
+  expect(summaryRequests).toBe(1);
+  expect(pageSizes).toEqual(["75", "75", "75"]);
 });

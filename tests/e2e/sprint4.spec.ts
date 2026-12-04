@@ -122,7 +122,7 @@ test("searches from the landing page before onboarding and sends only the explic
     page.getByRole("button", { name: alpha.title, exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "1 vaga", exact: true }),
+    page.getByText("A mostrar 1 de 1 vaga", { exact: true }),
   ).toBeVisible();
   expect(requests.length).toBeGreaterThan(0);
   const jobsRequest = requests.find(
@@ -166,9 +166,12 @@ test("counts loaded results and expands the explanation for partial results", as
   await page.route("**/api/temporary", (route) =>
     route.fulfill({ status: 503 }),
   );
+  await page.route("**/api/catalog", (route) =>
+    route.fulfill({ json: { totals: null } }),
+  );
   await page.goto("/explorar");
   await expect(
-    page.getByRole("heading", { name: "75 vagas na parte disponível" }),
+    page.getByRole("heading", { name: "75 vagas carregadas" }),
   ).toBeVisible();
   const showMore = page.getByRole("button", { name: "Mostrar mais vagas" });
   await showMore.click();
@@ -176,7 +179,7 @@ test("counts loaded results and expands the explanation for partial results", as
   expect(cursors).toEqual([null]);
   await page.getByRole("button", { name: "Carregar mais" }).click();
   await expect(
-    page.getByRole("heading", { name: "225 vagas na parte disponível" }),
+    page.getByRole("heading", { name: "225 vagas carregadas" }),
   ).toBeVisible();
   expect(cursors).toEqual([null, "75"]);
   await expect(page.getByText("Bons Empregos indisponível.")).toBeHidden();

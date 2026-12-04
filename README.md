@@ -22,6 +22,8 @@ Interface atual executada localmente com anúncios sintéticos.
 ## Funcionalidades
 
 - Pesquisa e filtros sobre o catálogo português, com páginas carregadas a pedido e ligações para as fontes. As vagas remotas internacionais exigem elegibilidade para Portugal e seleção explícita.
+- Total de vagas publicadas e indicação das vagas carregadas. O total filtrado aparece quando é possível determiná-lo com os resultados já obtidos.
+- Página inicial com revelação sequencial na primeira visita da sessão e apresentação imediata com movimento reduzido.
 - Exploração imediata, perfil opcional, descoberta «Para ti», afinidade calculada localmente e pesquisas guardadas.
 - Favoritos, candidaturas manuais ou a partir de vagas, notas, entrevistas e histórico de estados.
 - Importação e exportação JSON do espaço pessoal e exportação CSV das candidaturas.
@@ -62,7 +64,7 @@ npm ci
 npm run dev
 ```
 
-Abrir [http://127.0.0.1:5173](http://127.0.0.1:5173). O Worker local usa a porta 8787 e o Vite encaminha `/api`. A instalação começa com um catálogo vazio. `npm run db:migrate:local` aplica as migrações. `npm run sync:local` e `npm run sync:okemprego` consultam fontes externas e são opcionais. Para chaves locais, usar `apps/worker/.dev.vars`, ignorado pelo Git, conforme o [guia de acesso](docs/SOURCE_ACCESS_GUIDE.md).
+Abrir [http://127.0.0.1:5173](http://127.0.0.1:5173). O Worker local usa a porta 8787 e o Vite encaminha `/api`. A instalação começa com um catálogo vazio. `npm run db:migrate:local` aplica as migrações. A candidata requer `0012_publication_statistics.sql` antes de servir os totais do catálogo publicado. `npm run sync:local` e `npm run sync:okemprego` consultam fontes externas e são opcionais. Para chaves locais, usar `apps/worker/.dev.vars`, ignorado pelo Git, conforme o [guia de acesso](docs/SOURCE_ACCESS_GUIDE.md).
 
 ```bash
 npm run lint
@@ -73,7 +75,7 @@ npx playwright install --only-shell chromium
 npm run test:e2e
 ```
 
-O workflow de validação passou no commit `552ce07`, segundo a confirmação do responsável. A candidata mais recente passou localmente 108 testes Vitest e 41 testes Playwright, com 6 cenários opcionais ignorados. O workflow versionado só valida o repositório. Em medições anteriores, `/api/catalog` passou de 62 880 para 1 leitura D1 numa consulta remota com 9 001 vagas sintéticas. Localmente, um percurso de Explorar consumiu 6 pedidos e 960 leituras frias com 10 000 vagas sintéticas. O cenário inicial projeta 200 utilizadores diários. O perímetro atual usa `no-store` e ainda precisa de medições remotas de CPU e do custo das atualizações OkEmprego. [Validação Free](docs/FREE_TIER_VALIDATION.md)
+A validação local passou 110 testes Vitest e 44 Playwright, com seis cenários de captura opcionais ignorados. O workflow versionado executa a suite completa e não faz deploy. A candidata da Beta mantém paginação de 75/150 e congela funcionalidades e design até ao lançamento. O contador leu 39 linhas por pedido no D1 local com catálogos sintéticos de 10 000 e 15 000 vagas e três fontes persistentes autorizadas. A atualização das estatísticas durante as sincronizações requer limitar a cadência diária antes da abertura. A projeção para 200 utilizadores/dia e as medições locais estão na [validação Free](docs/FREE_TIER_VALIDATION.md#impacto-da-migração-0012-na-beta).
 
 ## Privacidade e contacto
 

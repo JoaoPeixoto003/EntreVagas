@@ -22,7 +22,10 @@ import { z } from "zod";
 import { getSources } from "../ingestion/sync";
 import { publicCache } from "./public-cache";
 import { bonsRetryAfter, bonsSnapshot } from "../ingestion/bons-cache";
-import { readCatalogStatistics } from "../repositories/catalog-statistics";
+import {
+  readCatalogStatistics,
+  readPublicationTotals,
+} from "../repositories/catalog-statistics";
 import { getJob, getJobs, getRecentClosures } from "../repositories/catalog";
 
 const paging = z
@@ -220,9 +223,52 @@ api.get("/api/sources", (context) =>
 );
 api.get("/api/catalog", async (context) => {
   context.header("Cache-Control", "no-store");
-  // Global D1 counters can include records outside the approved perimeter.
-  if (context.env.PUBLICATION_PERIMETER === "true")
-    return context.json({ error: "SCOPED_TOTALS_UNAVAILABLE" }, 404);
+  if (context.env.PUBLICATION_PERIMETER === "true") {
+    const env = context.env;
+    const bonsEnabled = publicationBons(env);
+    const now = new Date().toISOString();
+    const [durable, snapshot] = await Promise.all([
+      readPublicationTotals(
+        env.DB,
+        now,
+        publicationSources(env),
+        publicationITJobsCutoff(env, Date.parse(now)),
+      ),
+      bonsEnabled ? bonsSnapshot(env.BONS_CACHE) : null,
+    ]);
+    if (!durable) return context.json({ totals: null });
+    const bons = new Set<string>();
+    const servedAt = new Date().toISOString();
+    let validUntil = durable.validUntil;
+    const validBons = snapshot?.expiresAt;
+    if (validBons && validBons > servedAt) {
+      if (!validUntil || validBons < validUntil) validUntil = validBons;
+      for (const job of snapshot.jobs) {
+        if (
+          !job.temporaryUntil ||
+          job.temporaryUntil <= servedAt ||
+          (job.expiresAt && job.expiresAt <= servedAt) ||
+          !job.id.startsWith("bons-") ||
+          !job.sourceReferences.some(
+            (ref) =>
+              ref.sourceId === "bonsempregos" && ref.url === job.sourceUrl,
+          )
+        )
+          continue;
+        bons.add(job.id);
+        if (job.temporaryUntil < validUntil) validUntil = job.temporaryUntil;
+        if (job.expiresAt && job.expiresAt < validUntil)
+          validUntil = job.expiresAt;
+      }
+    }
+    return context.json({
+      totals: {
+        active: durable.active + bons.size,
+        domestic: durable.domestic + bons.size,
+        validUntil,
+      },
+    });
+  }
   const jobs =
     context.env.BONS_ENABLED === "false"
       ? []

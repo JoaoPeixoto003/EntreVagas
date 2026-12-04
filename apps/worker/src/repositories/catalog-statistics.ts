@@ -195,3 +195,85 @@ export async function readSourceCounts(db: D1Database, now: string) {
     Object.entries(JSON.parse(snapshot.counts) as Record<string, number>),
   );
 }
+
+export async function readPublicationTotals(
+  db: D1Database,
+  now: string,
+  sources: string[],
+  itjobsCutoff: string | null,
+) {
+  const sourcesMask =
+    Number(sources.includes("okemprego")) +
+    2 * Number(sources.includes("jobicy"));
+  const cutoff = sources.includes("itjobs") ? itjobsCutoff : null;
+  if (!sourcesMask && !cutoff)
+    return { active: 0, domestic: 0, validUntil: null };
+
+  // Read aggregate cohorts and only the expiry changes since publication.
+  // If a stale snapshot requires more work, leave the count unknown until
+  // synchronization refreshes it. Never fall back to a catalogue scan.
+  const row = await db
+    .prepare(
+      `
+      WITH clock AS (
+        SELECT as_of, valid_until, ? AS now, ? AS sources, ? AS cutoff
+        FROM catalog_statistics WHERE singleton=1 AND dirty=0
+      ), base AS MATERIALIZED (
+        SELECT c.scope, c.quantity, NULL AS first_seen_at
+        FROM clock CROSS JOIN catalog_publication_counts c
+        WHERE c.first_seen_at='' AND c.mask & clock.sources <> 0
+        UNION ALL
+        SELECT c.scope, c.quantity, c.first_seen_at
+        FROM clock
+        CROSS JOIN json_each('[4,5,6,7]') masks
+        CROSS JOIN json_each('["PORTUGAL_DOMESTIC","INTERNATIONAL_REMOTE_PT_ELIGIBLE"]') scopes
+        CROSS JOIN catalog_publication_counts c
+        WHERE c.mask=masks.value AND c.scope=scopes.value
+          AND clock.cutoff IS NOT NULL
+          AND c.mask & clock.sources = 0 AND c.first_seen_at > clock.cutoff
+        LIMIT 129
+      ), expired AS MATERIALIZED (
+        SELECT j.id,j.remote_match_key FROM clock CROSS JOIN jobs j
+        WHERE clock.valid_until <= clock.now AND j.expires_at > clock.as_of AND j.expires_at <= clock.now
+        LIMIT 129
+      ), affected AS MATERIALIZED (
+        SELECT id FROM expired
+        UNION ALL
+        SELECT j.id FROM expired CROSS JOIN jobs j
+        WHERE j.remote_match_key=expired.remote_match_key AND j.id GLOB 'remoteok--*'
+        LIMIT 129
+      ), adjusted AS (
+        SELECT p.scope, ${eligibleAt("clock.now")} - ${eligibleAt("clock.as_of")} AS quantity
+        FROM (SELECT DISTINCT id FROM affected) a
+        CROSS JOIN jobs j CROSS JOIN catalog_publication_membership p CROSS JOIN clock
+        WHERE j.id=a.id AND p.job_id=j.id AND
+          (p.mask & clock.sources <> 0 OR (p.mask & 4 <> 0 AND p.first_seen_at > clock.cutoff))
+      )
+      SELECT coalesce(sum(quantity),0) AS active,
+        coalesce(sum(CASE WHEN scope='PORTUGAL_DOMESTIC' THEN quantity ELSE 0 END),0) AS domestic,
+        min(first_seen_at) AS first_itjobs,
+        (SELECT expires_at FROM jobs WHERE expires_at > ? ORDER BY expires_at LIMIT 1) AS next_expiry
+      FROM (SELECT * FROM base UNION ALL SELECT scope, quantity, NULL FROM adjusted)
+      HAVING EXISTS (SELECT 1 FROM clock)
+        AND (SELECT count(*) FROM base) < 129 AND (SELECT count(*) FROM expired) < 129
+        AND (SELECT count(*) FROM affected) < 129
+    `,
+    )
+    .bind(now, sourcesMask, cutoff, now)
+    .first<{
+      active: number;
+      domestic: number;
+      first_itjobs: string | null;
+      next_expiry: string | null;
+    }>();
+  if (!row) return null;
+  const { active, domestic, first_itjobs, next_expiry } = row;
+  let validUntil = next_expiry;
+  if (cutoff && first_itjobs) {
+    const aged = new Date(
+      Date.parse(first_itjobs) + Date.parse(now) - Date.parse(cutoff),
+    ).toISOString();
+    if (!validUntil || aged < validUntil) validUntil = aged;
+  }
+  return { active, domestic, validUntil };
+}

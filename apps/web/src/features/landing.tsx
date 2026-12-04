@@ -1,15 +1,42 @@
 import { ArrowRight, Search } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 
+const landingSeenKey = "entrevagas.landingSeen";
+
 export function Landing() {
   const navigate = useNavigate();
+  const [showIntro, setShowIntro] = useState(() => {
+    try {
+      return (
+        !sessionStorage.getItem(landingSeenKey) &&
+        window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(landingSeenKey, "1");
+    } catch {
+      // The landing page also works when session storage is disabled.
+    }
+  }, []);
 
   return (
-    <section className="landing" aria-labelledby="landing-title">
+    <section
+      className="landing"
+      aria-labelledby="landing-title"
+      data-intro={showIntro || undefined}
+      onFocus={() => setShowIntro(false)}
+      onPointerDown={() => setShowIntro(false)}
+    >
       <p className="landing-tagline">Descobre. Organiza. Avança.</p>
       <h1 id="landing-title">
-        A tua procura de emprego, <span>num único lugar.</span>
+        <span>A tua procura de emprego,</span> <span>num único lugar.</span>
       </h1>
       <form
         className="landing-search"

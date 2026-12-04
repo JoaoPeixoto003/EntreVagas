@@ -279,14 +279,18 @@ test("reapplies saved search criteria, manages variants and keeps dashboard link
 
     expect(method).toBe("GET");
     expect(url.origin).toBe("http://127.0.0.1:5174");
-    expect(["/api/jobs", "/api/temporary", "/api/removals"]).toContain(
-      url.pathname,
-    );
+    expect([
+      "/api/catalog",
+      "/api/jobs",
+      "/api/temporary",
+      "/api/removals",
+    ]).toContain(url.pathname);
     expect(body.join(" ")).toBe("");
 
     const values = [...url.searchParams.values()].join("\n");
 
     expect(values).not.toMatch(/Frontend localizado QA|React Lisboa QA/);
+    if (url.pathname === "/api/catalog") expect(url.search).toBe("");
 
     if (url.pathname === "/api/jobs") {
       const allowed = [

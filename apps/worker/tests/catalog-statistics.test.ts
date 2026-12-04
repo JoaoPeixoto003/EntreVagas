@@ -13,6 +13,7 @@ import {
 import {
   publishCatalogStatisticsSql,
   readCatalogStatistics,
+  readPublicationTotals,
   readSourceCounts,
 } from "../src/repositories/catalog-statistics";
 import { api } from "../src/routes/api";
@@ -309,4 +310,98 @@ it("serves a cached compact page with security headers and without another D1 re
   );
   expect(cached.headers.get("Vary")).toContain("Origin");
   expect(await cached.json()).toEqual(payload);
+});
+
+it("counts canonical published jobs once and applies expiry and the ITJobs cutoff", async () => {
+  await env.DB.prepare("DELETE FROM jobs").run();
+  const ms = Date.now();
+  const date = (delta: number) => new Date(ms + delta).toISOString();
+  const now = date(0);
+  const primary = listing(
+    "canonical",
+    "okemprego",
+    "A",
+    "A",
+    now,
+    date(60_000),
+  );
+  const alternative = {
+    ...primary,
+    reference: { ...primary.reference, sourceId: "jobicy" },
+  };
+  await save(primary, now);
+  await save(alternative, now);
+  await save(listing("stable", "okemprego", "B", "B", now), now);
+  await save(listing("private", "jooble", "C", "C", now), now);
+  const remote = listing("international", "remoteok", "Remote", "Intl", now);
+  await save(
+    { ...remote, reference: { ...remote.reference, sourceId: "jobicy" } },
+    now,
+  );
+  await save(listing("old", "itjobs", "D", "D", now), date(-86_400_000));
+  await save(listing("recent", "itjobs", "E", "E", now), now);
+  const reference = listing("noncanonical", "jobicy", "F", "F", now);
+  await save(
+    {
+      ...reference,
+      content: {
+        ...reference.content,
+        sourceUrl: "https://example.invalid/other",
+      },
+    },
+    now,
+  );
+  // Reuse a single source, geography and timestamp for many listings: the
+  // request must read the aggregate, regardless of how many jobs it covers.
+  const extra = Array.from({ length: 225 }, (_, index) =>
+    listing("volume-" + index, "okemprego", "Extra", "Empresa", now),
+  );
+  await persistPage(
+    env.DB,
+    { jobs: extra, fetched: extra.length, rejected: 0, nextCursor: null },
+    now,
+  );
+  let rowsRead: number | undefined;
+  const observed = {
+    prepare: (sql: string) => ({
+      bind: (...values: unknown[]) => ({
+        first: async () => {
+          const result = await env.DB.prepare(sql)
+            .bind(...values)
+            .all();
+          rowsRead = result.meta.rows_read;
+          return result.results[0] ?? null;
+        },
+      }),
+    }),
+  } as unknown as D1Database;
+  expect(
+    await readPublicationTotals(observed, now, ["okemprego"], null),
+  ).toMatchObject({ active: 227, domestic: 227 });
+  expect(rowsRead).toBeLessThan(20);
+  const totals = (sources: string[], at = now) =>
+    readPublicationTotals(env.DB, at, sources, date(-3_600_000));
+  expect(await totals(["okemprego", "jobicy", "itjobs"])).toMatchObject({
+    active: 229,
+    domestic: 228,
+  });
+  expect(await totals(["jobicy"])).toMatchObject({ active: 2, domestic: 1 });
+  expect(await totals(["jobicy"], date(61_000))).toMatchObject({
+    active: 1,
+    domestic: 0,
+  });
+  expect(await totals(["itjobs"])).toMatchObject({ active: 1, domestic: 1 });
+  expect(await totals([])).toMatchObject({ active: 0, domestic: 0 });
+
+  await persistVerification(
+    env.DB,
+    "okemprego",
+    ["stable"],
+    new Map([["stable", "closed"]]),
+    now,
+  );
+  expect(await totals(["okemprego", "jobicy", "itjobs"])).toMatchObject({
+    active: 228,
+    domestic: 227,
+  });
 });

@@ -45,8 +45,7 @@ async function benchmarkWorker(
         redirect: "error",
       });
       const body = await response.text();
-      const expectedStatus =
-        route === "bulk-denied" ? 400 : route === "catalog" ? 404 : 200;
+      const expectedStatus = route === "bulk-denied" ? 400 : 200;
       if (response.status !== expectedStatus) {
         reason = { status: response.status, error1102: /\b1102\b/.test(body) };
         break;
@@ -77,7 +76,10 @@ async function benchmarkWorker(
         break;
       }
       if (
-        (route === "catalog" && data.error !== "SCOPED_TOTALS_UNAVAILABLE") ||
+        (route === "catalog" &&
+          (!Number.isInteger(data.totals?.active) ||
+            !Number.isInteger(data.totals?.domestic) ||
+            data.totals.domestic > data.totals.active)) ||
         (route === "search" &&
           (!data.jobs?.length ||
             !data.jobs.every(

@@ -13,10 +13,10 @@ export function publicationSources(env: Bindings) {
   ].filter((source): source is string => !!source);
 }
 
-export function publicationITJobsCutoff(env: Bindings) {
+export function publicationITJobsCutoff(env: Bindings, now = Date.now()) {
   const hours = Number(env.ITJOBS_ACTIVE_HOURS);
   return Number.isInteger(hours) && hours >= 4 && hours <= 8760
-    ? new Date(Date.now() - hours * 3_600_000).toISOString()
+    ? new Date(now - hours * 3_600_000).toISOString()
     : null;
 }
 

@@ -392,6 +392,8 @@ a.button-primary:hover {
 }
 .landing h1 span {
   display: block;
+}
+.landing h1 span:last-child {
   color: var(--brand-ink);
 }
 .landing-tagline {
@@ -427,6 +429,48 @@ a.button-primary:hover {
 }
 .landing-actions .text-link {
   min-height: 2.75rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landing[data-intro]
+    :is(
+      .landing-tagline,
+      h1 span,
+      .landing-search,
+      .landing-benefits,
+      .landing-actions
+    ) {
+    animation: landing-reveal var(--intro-duration, 400ms)
+      cubic-bezier(0.22, 1, 0.36, 1) var(--intro-delay, 0ms) backwards;
+  }
+  .landing[data-intro] h1 span:first-child {
+    --intro-delay: 100ms;
+    --intro-duration: 480ms;
+    --intro-offset: 7px;
+  }
+  .landing[data-intro] h1 span:last-child {
+    --intro-delay: 230ms;
+    --intro-duration: 520ms;
+    --intro-offset: 5px;
+  }
+  .landing[data-intro] .landing-search {
+    --intro-delay: 355ms;
+  }
+  .landing[data-intro] .landing-benefits {
+    --intro-delay: 465ms;
+  }
+  .landing[data-intro] .landing-actions {
+    --intro-delay: 565ms;
+  }
+}
+@keyframes landing-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(var(--intro-offset, 0px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 @media (max-width: 520px) {
   .landing-benefits {
@@ -746,6 +790,15 @@ a.text-link:hover {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.2rem 0.7rem;
+}
+.result-progress {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.result-progress:empty {
+  display: none;
 }
 .partial-catalog {
   color: var(--muted);

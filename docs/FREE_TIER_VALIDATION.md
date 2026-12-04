@@ -149,3 +149,16 @@ A comparação em D1 local com 10 000 vagas mantém a cobertura de utilização.
 | 50 / 150                      |                 12 |               3 696 |                                     3 758 915 |           241 085 |
 
 A projeção mantém duas sessões por pessoa e os mesmos custos de sincronização, incluindo um delta OkEmprego de 5%. Com 50 vagas iniciais, dá **4 800 GET de utilizadores** e **9 103 escritas D1/dia** incluindo sincronizações. A margem de leituras é cerca de 6% do teto operacional, além da reserva de 20% das quotas nominais. Retiradas adicionais, tráfego abusivo e picos nas fontes precisam de acompanhamento.
+
+### Impacto da migração 0012 na Beta
+
+Medição local com Miniflare/D1, catálogos sintéticos de 10 000 e 15 000 vagas, referências OkEmprego, Jobicy e ITJobs e uma coorte ITJobs. O `/api/catalog` leu **39 linhas e escreveu zero** nos dois tamanhos. O percurso de referência de nove GET já incluía este endpoint com resposta 404 sem leituras. Com uma consulta ao total por sessão, passa de 1 856 para **1 895 leituras**, ou **758 000 leituras de utilização por dia** para 200 utilizadores e duas sessões por pessoa. Uma sessão sem Explorar pode consumir menos. Reentradas, expirações e catálogos com mais coortes podem consumir mais.
+
+A comparação da republicação das estatísticas no mesmo estado, com e sem o trigger da migração, mediu **+120 146 leituras** a 10 000 vagas e **+180 209** a 15 000. Os agregados inalterados não acrescentaram escritas na amostra. Uma alteração de coortes pode acrescentar escritas. O custo de aplicar a migração e de carregar o catálogo inicial tem orçamento próprio.
+
+| Vagas sintéticas | Republicações diárias no modelo anterior | Leituras projetadas/dia | Margem face a 4 M |
+| ---------------: | ---------------------------------------: | ----------------------: | ----------------: |
+|           10 000 |                                       13 |               4 600 413 |          −600 413 |
+|           15 000 |                                       13 |               5 381 232 |        −1 381 232 |
+
+Mantendo toda a reserva anterior para sincronizações e usando menos republicações, sete a 10 000 vagas projetam **3 879 537** leituras/dia e quatro a 15 000 projetam **3 759 351**. São simulações, não cadências aprovadas. Ambas ficam acima do aviso operacional de 3,5 M. Mantendo a reserva anterior, três republicações a 10 000 vagas ou duas a 15 000 projetam cerca de **3,40 M de leituras/dia**. Antes de adotar essa cadência, confirmar que preserva a frescura e as retiradas e medir o custo real por lote. As **9 103 escritas/dia** anteriores continuam como referência, acrescidas das coortes efetivamente alteradas. A cadência anterior, de 13 republicações, não cumpre o teto de 4 M. A CPU em Cloudflare da nova consulta continua por medir.

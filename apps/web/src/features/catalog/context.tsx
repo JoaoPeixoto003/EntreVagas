@@ -13,6 +13,7 @@ import {
   CatalogHttpError,
   getCatalogPage,
   getCatalogStats,
+  getCatalogTotals,
   getSourceStatuses,
   getTemporaryCatalog,
 } from "../../services/catalog";
@@ -28,6 +29,7 @@ type Catalog = {
   temporaryFailed: boolean;
   temporaryPending: boolean;
   refineRequired: boolean;
+  firstPageComplete: boolean;
   loadMore: () => void;
 };
 export const CatalogContext = createContext<Catalog | undefined>(undefined);
@@ -169,6 +171,7 @@ export function useCatalogSession(
     more: boolean;
     temporaryUnavailable: boolean;
     refineRequired: boolean;
+    firstPageComplete: boolean;
   }>();
   const current = enabled && page?.search === search ? page : undefined;
   const durable = current?.jobs;
@@ -221,6 +224,7 @@ export function useCatalogSession(
     let running = false;
     let temporaryUnavailable = false;
     let refineRequired = false;
+    let firstPageComplete = false;
     let expiryTimer: ReturnType<typeof setTimeout>;
     const publish = (busy: boolean, failed: boolean) =>
       setPage({
@@ -233,6 +237,7 @@ export function useCatalogSession(
         more: !!cursor,
         temporaryUnavailable,
         refineRequired,
+        firstPageComplete,
       });
 
     function scheduleExpiry() {
@@ -276,6 +281,7 @@ export function useCatalogSession(
         cursor = response.nextCursor;
         temporaryUnavailable = !!response.temporaryUnavailable;
         refineRequired = !!response.refineRequired;
+        firstPageComplete = !loaded && !cursor && !refineRequired;
         if (cursor) seen.add(cursor);
         for (const job of response.jobs) loadedJobs.set(job.id, job);
         scheduleExpiry();
@@ -308,6 +314,7 @@ export function useCatalogSession(
     failed: current?.failed ?? false,
     more: current?.more ?? false,
     refineRequired: current?.refineRequired ?? false,
+    firstPageComplete: current?.firstPageComplete ?? false,
     temporaryFailed:
       !!current?.temporaryUnavailable || (temporaryEnabled && temporary.failed),
     temporaryPending: temporaryEnabled && temporary.pending,
@@ -364,6 +371,46 @@ function useSourceResource<T>(request: (signal: AbortSignal) => Promise<T>) {
     };
   }, [attempt, request]);
   return { ...state, retry: () => setAttempt((value) => value + 1) };
+}
+
+export function useCatalogTotals(enabled: boolean) {
+  const [totals, setTotals] =
+    useState<Awaited<ReturnType<typeof getCatalogTotals>>>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    let expiry: ReturnType<typeof setTimeout>;
+    let refresh: ReturnType<typeof setTimeout>;
+    async function load() {
+      const started = Date.now();
+      try {
+        const data = await getCatalogTotals(controller.signal);
+        if (controller.signal.aborted) return;
+        const remaining = data?.validUntil
+          ? Date.parse(data.validUntil) - Date.now()
+          : Infinity;
+        setTotals(remaining > 0 ? data : null);
+        if (Number.isFinite(remaining) && remaining < 2_147_483_647) {
+          expiry = setTimeout(() => setTotals(null), Math.max(0, remaining));
+          refresh = setTimeout(
+            () => void load(),
+            Math.max(remaining, 30_000 - (Date.now() - started)),
+          );
+        }
+      } catch {
+        if (!controller.signal.aborted) setTotals(null);
+      }
+    }
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void load();
+    });
+    return () => {
+      controller.abort();
+      clearTimeout(expiry);
+      clearTimeout(refresh);
+    };
+  }, [enabled]);
+  return enabled ? totals : null;
 }
 
 export function useSources() {

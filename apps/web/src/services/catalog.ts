@@ -7,6 +7,7 @@ import {
 import {
   catalogPage,
   catalogStats,
+  isoDate,
   jobSchema,
   jobId,
   sourcesResponse,
@@ -90,6 +91,23 @@ export async function getSourceStatuses(signal: AbortSignal) {
 
 export async function getCatalogStats(signal: AbortSignal) {
   return catalogStats.parse(await requestJson("/api/catalog", signal));
+}
+
+const totals = z.object({
+  active: z.number().int().nonnegative(),
+  domestic: z.number().int().nonnegative(),
+  validUntil: isoDate.nullable().optional(),
+});
+const totalsResponse = z.union([
+  z.object({ totals: totals.nullable() }),
+  totals,
+]);
+
+export async function getCatalogTotals(signal: AbortSignal) {
+  const response = totalsResponse.parse(
+    await requestJson("/api/catalog", signal),
+  );
+  return "totals" in response ? response.totals : response;
 }
 
 const removalList = z.object({ ids: z.array(jobId) });

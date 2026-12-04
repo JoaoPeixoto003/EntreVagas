@@ -4,6 +4,7 @@ import { alpha } from "../../../tests/fixtures/jobs";
 import { jobContent } from "@entrevagas/shared";
 import { compactCatalogPage } from "@entrevagas/shared/catalog-transport";
 import { persistPage } from "../src/repositories/catalog";
+import { publishCatalogStatisticsSql } from "../src/repositories/catalog-statistics";
 import { api, type Bindings } from "../src/routes/api";
 
 it("publishes only approved metadata, paginates Bons in memory and rejects replay across queries", async () => {
@@ -46,6 +47,7 @@ it("publishes only approved metadata, paginates Bons in memory and rejects repla
       FROM job_sources
       WHERE external_id = 'private-duas'`,
   ).run();
+  await env.DB.prepare(publishCatalogStatisticsSql).run();
   const temporary = make("bonsempregos", "temporaria");
   const bons = {
     ...temporary.content,
@@ -76,6 +78,11 @@ it("publishes only approved metadata, paginates Bons in memory and rejects repla
       { headers: { "CF-Connecting-IP": "192.0.2.1" } },
       bindings,
     );
+  const summary = await request("/api/catalog");
+  expect(summary.headers.get("Cache-Control")).toBe("no-store");
+  expect(await summary.json()).toEqual({
+    totals: { active: 3, domestic: 3, validUntil: expiresAt },
+  });
   const search = "/api/jobs?view=compact&limit=2&q=frontend";
   const first = await request(search);
   expect(first.headers.get("Cache-Control")).toBe("private, no-store");
@@ -129,6 +136,14 @@ it("publishes only approved metadata, paginates Bons in memory and rejects repla
     jobs: [{ ...bons, temporaryUntil: now.toISOString() }],
   };
   expect((await request("/api/jobs/" + bons.id)).status).toBe(404);
+  await env.DB.prepare(
+    "UPDATE catalog_statistics SET as_of=? WHERE singleton=1",
+  )
+    .bind(new Date().toISOString())
+    .run();
+  expect(await (await request("/api/catalog")).json()).toMatchObject({
+    totals: { active: 1, domestic: 1 },
+  });
   expect(
     await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE id=?")
       .bind(bons.id)
