@@ -46,11 +46,14 @@ config.ratelimits = [
   {
     name: "CATALOG_RATE_LIMIT",
     namespace_id: namespace,
-    simple: { limit: 150, period: 60 },
+    simple: { limit: 60, period: 60 },
   },
 ];
 
-await writeFile(output, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
+await writeFile(output, JSON.stringify(config, null, 2) + "\n", {
+  flag: "wx",
+  mode: 0o600,
+});
 console.log(
   "Configuração local de produção criada em apps/worker/wrangler.production.local.json.",
 );

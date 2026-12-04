@@ -39,6 +39,13 @@ it("publishes only approved metadata, paginates Bons in memory and rejects repla
       { jobs: [job], fetched: 1, rejected: 0, nextCursor: null },
       now.toISOString(),
     );
+  await env.DB.prepare(
+    `INSERT INTO job_sources
+      SELECT source_id, 'duplicate-' || external_id, job_id, name, url,
+             canonical_key, status, verified_at, checked_at
+      FROM job_sources
+      WHERE external_id = 'private-duas'`,
+  ).run();
   const temporary = make("bonsempregos", "temporaria");
   const bons = {
     ...temporary.content,
@@ -127,4 +134,41 @@ it("publishes only approved metadata, paginates Bons in memory and rejects repla
       .bind(bons.id)
       .first("n"),
   ).toBe(0);
+});
+
+it("protects the daily budget before querying D1 and degrades when D1 rejects the read", async () => {
+  const bindings: Bindings = {
+    DB: {
+      prepare: () => {
+        throw new Error("D1_ERROR: free daily row quota exceeded");
+      },
+    } as unknown as D1Database,
+    PUBLICATION_PERIMETER: "true",
+    PUBLIC_CURSOR_SECRET: "a".repeat(32),
+    PUBLIC_JOBICY_APPROVAL: "terms-local",
+    CATALOG_RATE_LIMIT: { limit: async () => ({ success: false }) },
+  };
+  const request = (path: string, extra: Partial<Bindings>) =>
+    api.request(
+      path,
+      { headers: { "CF-Connecting-IP": "192.0.2.1" } },
+      { ...bindings, ...extra },
+    );
+  const path = "/api/jobs?view=compact&limit=75";
+  const limited = await request(path, {});
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("Retry-After")).toBe("60");
+  const paused = await request(path, { CATALOG_PAUSED: "true" });
+  expect(await paused.json()).toEqual({ error: "CATALOG_PAUSED" });
+  expect(paused.status).toBe(503);
+  expect(paused.headers.get("Cache-Control")).toBe("no-store");
+  expect(
+    (await request("/api/health", { CATALOG_PAUSED: "true" })).status,
+  ).toBe(200);
+  const exhausted = await request(path, {
+    CATALOG_RATE_LIMIT: { limit: async () => ({ success: true }) },
+  });
+  expect(exhausted.status).toBe(503);
+  expect(exhausted.headers.get("Retry-After")).toBe("900");
+  expect(await exhausted.json()).toEqual({ error: "CATALOG_QUOTA_EXCEEDED" });
 });

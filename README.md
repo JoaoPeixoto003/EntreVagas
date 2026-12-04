@@ -1,90 +1,82 @@
-# EntreVagas · Portugal First
+<p align="center">
+  <img src="apps/web/public/branding/logo.png" alt="EntreVagas" width="260">
+</p>
 
-**Descobre. Organiza. Avança.**
+<h1 align="center">EntreVagas</h1>
+<p align="center"><strong>Descobre. Organiza. Avança.</strong></p>
 
-Candidata local v1.0.0-rc.1. [Relatório Sprint 5](docs/SPRINT_5.md) · [Critérios de lançamento](docs/RELEASE_CHECKLIST.md) · [Ensaio Cloudflare privado](docs/CONTROLLED_TRIAL.md)
+![React](https://img.shields.io/badge/React-UI-149ECA) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6) ![Cloudflare](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Workers%20%2B%20D1-F48120) ![Estado](https://img.shields.io/badge/estado-candidata%20a%20lan%C3%A7amento-245749)
 
-Espaço pessoal em português de Portugal para descobrir vagas, guardar oportunidades e acompanhar candidaturas. O perfil profissional, as preferências, as notas e o histórico são guardados no IndexedDB do navegador. O projeto é gratuito e funciona sem conta.
+O EntreVagas ajuda a descobrir oportunidades em Portugal, guardar vagas e acompanhar candidaturas. É um projeto independente, gratuito e sem conta. O domínio oficial é [entrevagas.app](https://entrevagas.app). A v1.0 aguarda validação final antes da abertura do catálogo.
 
-![Página inicial do EntreVagas v1.0.0-rc.1](docs/assets/entrevagas-rc1.png)
+## Capturas
 
-## Começar localmente
+Interface atual executada localmente com anúncios sintéticos.
 
-Usa Node.js 22.13+ ou 24 LTS, npm e Git. A sincronização precisa de ligação à internet. A ingestão integral também usa cURL. O Worker, o D1 e a aplicação correm localmente.
+![Página inicial em tema claro](docs/assets/entrevagas-inicio.png)
+
+| Explorar · Tema claro                                                                       | Explorar · Tema escuro no telemóvel                                                               |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| <img src="docs/assets/entrevagas-explorar.png" alt="Explorar vagas em desktop" width="680"> | <img src="docs/assets/entrevagas-explorar-mobile.png" alt="Explorar vagas em mobile" width="250"> |
+
+## Funcionalidades
+
+- Pesquisa e filtros sobre o catálogo português, com páginas carregadas a pedido e ligações para as fontes. As vagas remotas internacionais exigem elegibilidade para Portugal e seleção explícita.
+- Exploração imediata, perfil opcional, descoberta «Para ti», afinidade calculada localmente e pesquisas guardadas.
+- Favoritos, candidaturas manuais ou a partir de vagas, notas, entrevistas e histórico de estados.
+- Importação e exportação JSON do espaço pessoal e exportação CSV das candidaturas.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    Browser["React · Vite"] -->|"mesma origem · pesquisa paginada"| Pages["Cloudflare Pages"]
+    Browser <-->|"espaço pessoal"| Local["IndexedDB · Dexie"]
+    Pages -->|"service binding"| Worker["Worker privado · Hono"]
+    Worker --> D1["D1 · catálogo e índice FTS"]
+    Worker --> Memory["Durable Object · cache volátil"]
+    Import["Importação incremental e snapshots"] --> D1
+```
+
+O monorepo reúne `apps/web`, `apps/worker` e os contratos TypeScript e Zod em `packages/shared`. A interface usa Tailwind, Radix e Lucide. A base usa SQL com migrações versionadas. [Arquitetura](docs/ARCHITECTURE.md)
+
+## Fontes
+
+| Fonte                       | Estado para a v1.0                                                                                                               |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| OkEmprego                   | Integração implementada para os metadados factuais e ligação canónica. Publicação dependente da validação técnica da importação. |
+| Bons Empregos               | Apresentação paginada implementada. Ativação condicionada à validação da retenção em memória e do tratamento de retiradas.       |
+| ITJobs                      | Autorização da API e sincronização local confirmadas. Falta fechar a retenção aplicável à recuperação D1.                        |
+| Jobicy                      | Integração implementada e uso documentado. Ativação depende do ensaio final.                                                     |
+| Jooble Portugal e Remote OK | Opcionais e desligadas.                                                                                                          |
+| IEFP e BEP                  | Fora da versão inicial.                                                                                                          |
+
+[Matriz de fontes](docs/SOURCE_COMPLIANCE.md) · [Perímetro de publicação](docs/PUBLICATION_PERIMETER.md)
+
+## Instalação local
+
+Requer Node.js 22.13+ ou 24 LTS, npm e Git. O importador OkEmprego usa também cURL.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Abre a aplicação em [http://127.0.0.1:5173](http://127.0.0.1:5173). A [API local](http://127.0.0.1:8787/api/health) corre na porta 8787 e o Vite encaminha `/api` para o Worker. Se os dois serviços já estiverem a correr, reutiliza-os. O Playwright usa a porta 5174 num processo separado.
-
-O arranque do Worker aplica as migrações locais pendentes. A cache de Bons Empregos começa vazia após cada reinício. Em desenvolvimento, `npm run sync:local` simula os Cron e pode preencher essa cache.
-
-Com o servidor a correr, executa noutra consola:
+Abrir [http://127.0.0.1:5173](http://127.0.0.1:5173). O Worker local usa a porta 8787 e o Vite encaminha `/api`. A instalação começa com um catálogo vazio. `npm run db:migrate:local` aplica as migrações. `npm run sync:local` e `npm run sync:okemprego` consultam fontes externas e são opcionais. Para chaves locais, usar `apps/worker/.dev.vars`, ignorado pelo Git, conforme o [guia de acesso](docs/SOURCE_ACCESS_GUIDE.md).
 
 ```bash
-npm run sync:local
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npx playwright install --only-shell chromium
+npm run test:e2e
 ```
 
-O comando simula os Crons da Jobicy e do Bons Empregos no Wrangler. Imprime as contagens por fonte, a última sincronização e os totais ativos. O OkEmprego é atualizado separadamente com `npm run sync:okemprego`, depois de aplicar `npm run db:migrate:local` se a base ainda não tiver sido inicializada pelo Worker. Recarrega a página para ver os resultados. Uma nova instalação começa com o catálogo vazio. A configuração inicial e o espaço pessoal também funcionam nesse estado. A leitura do catálogo usa a cache temporária que o Cron tiver preenchido.
+O workflow de validação passou no commit `552ce07`, segundo a confirmação do responsável. A candidata mais recente passou localmente 108 testes Vitest e 41 testes Playwright, com 6 cenários opcionais ignorados. O workflow versionado só valida o repositório. Em medições anteriores, `/api/catalog` passou de 62 880 para 1 leitura D1 numa consulta remota com 9 001 vagas sintéticas. Localmente, um percurso de Explorar consumiu 6 pedidos e 960 leituras frias com 10 000 vagas sintéticas. O cenário inicial projeta 200 utilizadores diários. O perímetro atual usa `no-store` e ainda precisa de medições remotas de CPU e do custo das atualizações OkEmprego. [Validação Free](docs/FREE_TIER_VALIDATION.md)
 
-### Configuração local
+## Privacidade e contacto
 
-OkEmprego, Bons Empregos e Jobicy funcionam sem chave de API. A ITJobs usa uma chave de leitura e a autorização registada para cache local. O ensaio Jooble é apenas de diagnóstico, sem publicação ou retenção de anúncios. Configura as chaves no ficheiro privado `apps/worker/.dev.vars`, conforme o [guia de acesso](docs/SOURCE_ACCESS_GUIDE.md). Todas as variáveis de ambiente estão descritas em [.env.example](.env.example). O identificador D1 em [wrangler.jsonc](apps/worker/wrangler.jsonc) é um valor de desenvolvimento. O Wrangler usa `apps/worker/.wrangler/state` para os dados persistentes. Se acrescentares uma migração, volta a executar `npm run db:migrate:local`.
+As preferências, pesquisas guardadas, notas, favoritos e candidaturas ficam no navegador. Os termos e filtros de uma pesquisa são enviados ao servidor apenas para devolver os resultados correspondentes. A afinidade é calculada no dispositivo sobre as vagas carregadas. [Política de Privacidade](docs/PRIVACY.md) · [Termos de Utilização](docs/TERMS.md)
 
-## Desenvolvimento
-
-| Comando                  | Resultado                                                                  |
-| ------------------------ | -------------------------------------------------------------------------- |
-| `npm run dev`            | Vite e Worker em paralelo                                                  |
-| `npm run lint`           | ESLint                                                                     |
-| `npm run typecheck`      | TypeScript estrito no frontend, no pacote partilhado e no Worker           |
-| `npm run test`           | Vitest e React Testing Library, IndexedDB simulado e D1 no runtime Workers |
-| `npm run test:e2e`       | Playwright com respostas de catálogo determinísticas                       |
-| `npm run bench:catalog`  | Benchmark local do índice com 10 mil, 25 mil e 50 mil vagas sintéticas     |
-| `npm run bench:matching` | Benchmark local de afinidade com 10 mil, 25 mil e 50 mil vagas sintéticas  |
-| `npm run build`          | Build Vite e bundle Wrangler em modo dry-run                               |
-| `npm run format`         | Formatação Prettier                                                        |
-| `npm run format:check`   | Verificação Prettier                                                       |
-
-Instala Chromium para os testes de ponta a ponta com `npx playwright install --only-shell chromium`. Podes instalar o navegador no próprio projeto com `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install --only-shell chromium` e executar `PLAYWRIGHT_BROWSERS_PATH=0 npm run test:e2e`.
-
-Para repetir a revisão visual com dados isolados, usa `SPRINT4_CAPTURE=1 npm run test:e2e -- -g 'captures Sprint 4'`. As imagens ficam em `artifacts/sprint4/screens/`.
-
-## Arquitetura e fluxos
-
-- `apps/web` usa React, Vite, Tailwind, primitivas Radix personalizadas no padrão shadcn/ui, Lucide, React Router e Dexie. A pesquisa, os filtros e a afinidade operam sobre páginas do catálogo em memória.
-- `apps/worker` usa Hono, Wrangler e D1. Um Durable Object guarda a cadência do Bons Empregos, com anúncios em memória. A API pública serve o catálogo e as métricas. A ingestão integral do OkEmprego corre num processo Node.js.
-- `packages/shared` define os modelos e validadores Zod usados nos dois lados.
-- `tests` contém os testes de ponta a ponta e as respetivas fixtures, que só são usadas pelos testes.
-
-Em **Explorar**, podes guardar pesquisas para voltar a aplicar os critérios ao catálogo atual. Em **Candidaturas**, regista oportunidades manuais com ou sem ligação e acompanha o estado, as entrevistas, o próximo passo e o histórico. Usa o coração para guardar uma oportunidade nos **Favoritos**. O CSV pode ser exportado em **Candidaturas** ou **Definições**, com notas pessoais opcionais.
-
-## Cobertura e limites
-
-A descoberta apresenta vagas com local de trabalho em Portugal por predefinição. Vagas remotas internacionais exigem elegibilidade explícita para Portugal e um opt-in. Os filtros de distrito e concelho usam a CAOP2025. O índice é paginado e pesquisado localmente, com indicação de resultados parciais durante o carregamento. [Matriz de fontes](docs/SOURCE_COMPLIANCE.md)
-
-O utilizador pode acompanhar uma vaga temporária do Bons Empregos através de uma referência opaca. As notas e o histórico mantêm-se, e os metadados do anúncio saem da cache dentro da validade aplicável. [Política de Privacidade](docs/PRIVACY.md) · [Termos de Utilização](docs/TERMS.md)
-
-A versão 0.4 mantém o formato JSON v2 até 5 MB e aceita cópias v1. A importação permite substituir ou combinar dados após pré-visualização e confirmação. As datas de entrevista são apresentadas no fuso horário do navegador. O filtro salarial do catálogo usa euros anuais. A utilização do plano gratuito da Cloudflare ainda requer medição em ambiente real.
-
-[Arquitetura](docs/ARCHITECTURE.md) · [Design](docs/DESIGN_SYSTEM.md) · [Roadmap](docs/ROADMAP.md) · [Relatório do Sprint 3A](docs/SPRINT_3A.md)
-
-[Relatório do Sprint 3B](docs/SPRINT_3B.md) · [Guia para obter acesso a fontes](docs/SOURCE_ACCESS_GUIDE.md) · [Minutas de pedidos](docs/SOURCE_ACCESS_REQUESTS.md)
-
-[Auditoria de segurança](docs/SECURITY_AUDIT.md) · [Desempenho](docs/PERFORMANCE_REPORT.md) · [Procedimento de publicação](docs/DEPLOYMENT_RUNBOOK.md)
-
-## Contacto e estado da candidata
-
-Domínio oficial [entrevagas.app](https://entrevagas.app).
-
-[contacto@entrevagas.app](mailto:contacto@entrevagas.app) recebe pedidos de apoio, privacidade, retirada e segurança. [Política de segurança](SECURITY.md) · [Contribuir](CONTRIBUTING.md) · [Alterações](CHANGELOG.md)
-
-O catálogo público futuro depende das verificações listadas no relatório. As capturas e medições locais estão em `artifacts/sprint5/`. [Limitações conhecidas](docs/KNOWN_LIMITATIONS.md) · [Plano gratuito](docs/FREE_TIER_VALIDATION.md)
-
-## Preparar o repositório
-
-O workflow versionado executa verificações locais no runner, com permissões de leitura e build Worker em dry-run. O importador OkEmprego em `deploy/` é um exemplo inativo. Antes de partilhar o repositório, verificar a árvore, o índice e o histórico local e manter fora do Git credenciais, bases de dados, backups, dumps e artefactos do piloto. As integrações e definições de publicação externas têm verificação própria no [runbook](docs/DEPLOYMENT_RUNBOOK.md).
-
-Na preparação de 3 de dezembro, a revisão do único commit local e da árvore de trabalho não encontrou as duas chaves locais nem ficheiros privados pelos padrões verificados. Repetir a verificação antes de publicar novos commits.
+[contacto@entrevagas.app](mailto:contacto@entrevagas.app) · [Segurança](SECURITY.md) · [Alterações](CHANGELOG.md) · [Estado do lançamento](docs/RELEASE_CHECKLIST.md)

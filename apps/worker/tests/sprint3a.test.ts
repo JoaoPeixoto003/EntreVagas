@@ -124,7 +124,13 @@ describe("fontes portuguesas", () => {
       country: "PT",
       count: 1,
       generatedAt: older,
-      jobs: [ok],
+      jobs: [
+        {
+          ...ok,
+          validThrough: "2026-12-20T12:00:00.000Z",
+          expiresAt: "2026-12-21T12:00:00.000Z",
+        },
+      ],
     });
     expect(page.jobs[0].content).toMatchObject({
       country: "PT",
@@ -134,6 +140,7 @@ describe("fontes portuguesas", () => {
       salaryMin: 1300,
       salaryPeriod: "mês",
       descriptionExcerpt: null,
+      expiresAt: "2026-12-20T12:00:00.000Z",
       geography: { scope: "PORTUGAL_DOMESTIC" },
     });
     expect(() =>

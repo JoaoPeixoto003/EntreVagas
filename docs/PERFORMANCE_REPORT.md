@@ -218,3 +218,42 @@ A amostra fria usa 25 pedidos por rota. O plano SQL de `/api/jobs` já usa os í
 A migração `0009` publica contagens por fonte na mesma transação do catálogo e modifica apenas os vínculos afetados. A leitura faz o ajuste de expiração desde o último snapshot enquanto a sincronização seguinte estiver pendente. Bons Empregos permanece volátil. Os testes cobrem contagem distinta, deduplicação, expiração, retirada e rollback. A mesma página de 25 anúncios manteve 376 leituras e zero escritas em workerd. Com alterações, uma página nova passou de 157 550 / 303 para 157 819 / 403 (leituras / escritas). Uma edição passou de 157 748 / 6 para 157 771 / 8. São custos da persistência e publicação num catálogo de 10 000, excluindo chamadas de origem, estado e verificação.
 
 O teste de cache de produção em workerd reproduziu um 503 num acerto, causado pelos cabeçalhos imutáveis da resposta guardada. A correção preserva CORS e os cabeçalhos de segurança. As páginas compactas e `/api/sources` fizeram zero leituras D1 em acertos e voltaram a consultar a base após 30 segundos. `/api/catalog` e `/api/temporary` mantêm `no-store`. [Projeção e ensaio final](FREE_TIER_VALIDATION.md#ensaio-remoto-final-proposto)
+
+## Ensaio privado final do perímetro de publicação
+
+4 de dezembro de 2026, 00h00–00h11 UTC. A conta Free começou o dia com 5 000 000 leituras e 100 000 escritas D1 disponíveis. No ambiente privado existente foram aplicadas as migrações 0008–0011, publicados o Worker fetch-only e o preview da candidata, e confirmadas 1 500 ofertas sintéticas. Nenhum anúncio real foi introduzido. O Pages de produção permaneceu sem deployment.
+
+O Firefox com Access Owner Only concluiu 55 GET. As respostas usaram `private, no-store`. O catálogo respondeu com o 404 esperado para totais fora do perímetro. O modo de descarga integral respondeu com 400. A primeira página trouxe 75 ofertas, a continuação trouxe 150 sem IDs repetidos, a pesquisa devolveu apenas vagas coincidentes, Fontes mostrou apenas o OkEmprego sintético e a rota temporária devolveu uma lista vazia com a fonte desativada. Houve zero erros Worker e nenhum Error 1102.
+
+| Rota                               | GET | CPU p50 / p95 / p99 / máx. (ms) | HTTP p50 / máx. (ms) | Leituras D1                     |
+| ---------------------------------- | --: | ------------------------------- | -------------------- | ------------------------------- |
+| `/api/catalog` · 404 esperado      |   9 | 0,588 / 2,597 / 2,597 / 2,597   | 60 / 151             | Sem consultas registadas        |
+| `/api/jobs` · primeira página      |   9 | 2,628 / 9,554 / 9,554 / 9,554   | 181 / 529            | 4 131 em 9 consultas            |
+| `/api/sources`                     |   9 | 0,959 / 1,779 / 1,779 / 1,779   | 139 / 192            | 90 em 18 consultas              |
+| `/api/jobs` · continuação          |   9 | 2,998 / 4,254 / 4,254 / 4,254   | 207 / 256            | 3 636 em 4 consultas atribuídas |
+| `/api/jobs` · pesquisa             |   9 | 1,958 / 2,361 / 2,361 / 2,361   | 170 / 227            | 1 614 em 3 consultas atribuídas |
+| `/api/temporary` · fonte desligada |   9 | 0,444 / 0,722 / 0,722 / 0,722   | 63 / 95              | Sem consultas registadas        |
+| `/api/jobs` · descarga recusada    |   1 | 1,033 / 1,033 / 1,033 / 1,033   | 76 / 76              | Sem consultas registadas        |
+
+As séries por rota de continuação e pesquisa tiveram atribuição parcial na telemetria D1. As médias nos pedidos atribuídos foram 909 e 538 leituras, respetivamente. A diferença agregada até antes do delta foi de 20 247 leituras, incluindo uma consulta de verificação do D1 com 3 003 leituras. Restam 17 244 atribuíveis aos GET, valor consistente com 4 131 + 90 + 9 × 909 + 9 × 538. Os GET visíveis na telemetria realizaram zero escritas. O máximo de CPU ficou 0,446 ms abaixo do limite de 10 ms nesta amostra e acima da meta de p99 inferior a 7 ms.
+
+O staging do delta fez 150 escritas. A publicação do delta de cerca de 5% mais uma retirada fez 53 036 leituras e 325 escritas. A retirada foi confirmada e o staging terminou vazio. Às 00h11 UTC, foi reposta a versão anterior do Worker, o D1 regressou aos dois registos iniciais via Time Travel, e os ficheiros do preview anterior foram reenviados ao mesmo ramo protegido. A raiz, o alias e o hash do preview voltaram a desafiar Access. Worker direto e cron permaneceram desligados. [Rollback Pages](https://developers.cloudflare.com/pages/configuration/rollbacks/) · [Plano Free e projeção](FREE_TIER_VALIDATION.md#capacidade-do-perímetro-de-publicação)
+
+Às 00h13m15s UTC, o agregado diário consolidou **137 996 leituras e 32 478 escritas D1**, incluindo as operações administrativas da janela. Restaram **4 862 004 leituras e 67 522 escritas**. O plano confirmou Teams Free a 0 USD, sem novos serviços. Reservando 20 000 escritas, continuam disponíveis 47 522 para uma eventual operação autorizada no mesmo dia. Este saldo comporta a transação final de 32 908 escritas observada no bootstrap local de 10 000 vagas, mas o conjunto de tranches continua a exigir várias janelas UTC. A importação de produção não foi iniciada.
+
+## Margem de CPU para 200 utilizadores
+
+O caminho público de `/api/jobs` passou a obter uma única referência canónica ativa e autorizada na consulta paginada. Antes, a consulta verificava atividade separadamente, voltava a procurar a referência autorizada e agregava e descodificava todas as referências da vaga. A chave AES-GCM derivada do segredo do cursor é reutilizada durante a vida do isolate após a primeira derivação. Os cursores continuam autenticados, vinculados à pesquisa e com a mesma expiração. O payload da primeira página mediu os mesmos 53 587 bytes.
+
+| Catálogo local | D1/primeira página | CPU média do processo workerd por primeira página, antes → depois | HTTP p95 local, antes → depois |
+| -------------- | ------------------ | ----------------------------------------------------------------- | ------------------------------ |
+| 10 000 vagas   | 457 → 305          | 3,33–3,63 → 3,13–3,33 ms                                          | 5,51–6,10 → 5,33–6,01 ms       |
+| 15 000 vagas   | 457 → 305          | 3,38–3,67 → 3,17–3,42 ms                                          | 5,63–6,17 → 5,65–5,69 ms       |
+
+Foram usados dois blocos de 240 GET de 75 vagas por configuração e volume, após aquecimento. A CPU vem da diferença de tempo total do processo Linux do runtime local, dividida pelos pedidos. Inclui trabalho do D1 local e do runtime. A cauda da latência HTTP local variou entre blocos. Estes resultados não representam o p99 de CPU da Cloudflare. A projeção, compactação e serialização de 75 entradas numa microsonda Node consumiram cerca de 0,086 ms de CPU. A variante de serialização medida ficou em 0,085 ms, sem ganho material.
+
+Percorrer 225 vagas com a candidata custou 2 pedidos e 912 leituras em Explorar, ou 2 pedidos e 1 229 leituras em pesquisa. Páginas de 50/100 para a mesma cobertura exigiram 3 pedidos, 923 leituras em Explorar e 1 363–1 364 em pesquisa. O pedido isolado de 50 vagas baixou de 305 para 205 leituras e a CPU média local para 2,79 ms. Mantiveram-se as páginas 75/150 para evitar pedidos e leituras adicionais na mesma sessão até medir a diferença de CPU remota. [Plano de ensaio representativo](FINAL_RELEASE_RUNBOOK.md#ensaio-de-margem-de-cpu-em-10000-vagas)
+
+## Piloto da versão otimizada para o arranque
+
+Em 4 de dezembro de 2026, o Firefox autenticado concluiu **59 GET** com **1 500 vagas sintéticas**, sem falhas funcionais. A Cloudflare registou **11,371 ms de CPU** no primeiro bloco de 75 vagas (p99 observado e máximo), com inicialização registada nesse bloco. A segunda série de 75 atingiu 2,459 ms. A série de 50 atingiu 2,402 ms depois do primeiro bloco. A sequência confirma a melhoria em pedidos aquecidos e deixa por medir a primeira invocação com 50 vagas. Os 11,371 ms são CPU da invocação. A métrica separada de inicialização não foi somada a esse valor. A cache permaneceu privada, a descarga integral foi recusada e a paginação manteve a identidade das vagas. A margem de arranque da configuração atual continua insuficientemente demonstrada.

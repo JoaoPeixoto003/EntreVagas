@@ -18,6 +18,7 @@
     "PUBLICATION_PERIMETER": "true",
     "PUBLIC_CATALOG_CACHE": "false",
     "PUBLIC_WEB_ONLY": "false",
+    "CATALOG_PAUSED": "false",
     "BONS_ENABLED": "false"
   },
   "triggers": { "crons": [] }

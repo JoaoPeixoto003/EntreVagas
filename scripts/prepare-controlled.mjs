@@ -12,6 +12,7 @@ import { fileURLToPath, URL } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const parent = join(root, "artifacts/release-controlled");
 const remote = process.argv.includes("--configure-remote");
+const publication = process.argv.includes("--publication");
 const databaseId = remote
   ? process.env.ENTREVAGAS_CONTROL_D1_ID
   : "00000000-0000-4000-8000-000000000221";
@@ -81,7 +82,16 @@ const config = {
   workers_dev: false,
   preview_urls: false,
   observability: { enabled: false },
-  vars: { BONS_ENABLED: "false", PUBLIC_CATALOG_CACHE: "false" },
+  vars: {
+    BONS_ENABLED: "false",
+    PUBLIC_CATALOG_CACHE: "false",
+    ...(publication && {
+      PUBLICATION_PERIMETER: "true",
+      PUBLIC_OKEMPREGO_APPROVAL: "synthetic-pilot",
+      PUBLIC_WEB_ORIGIN: "https://controlled.entrevagas-rc1-control.pages.dev",
+    }),
+  },
+  triggers: { crons: [] },
   d1_databases: [
     {
       binding: "DB",
@@ -94,7 +104,7 @@ const config = {
     {
       name: "CATALOG_RATE_LIMIT",
       namespace_id: namespace,
-      simple: { limit: 150, period: 60 },
+      simple: { limit: publication ? 60 : 150, period: 60 },
     },
   ],
 };

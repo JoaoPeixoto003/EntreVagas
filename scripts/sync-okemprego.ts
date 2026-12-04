@@ -10,6 +10,7 @@ import {
 import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { bootstrapSnapshotSql } from "./okemprego-bootstrap";
 import { publishCatalogStatisticsSql } from "../apps/worker/src/repositories/catalog-statistics";
 import {
   canonicalKey,
@@ -25,6 +26,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const worker = join(root, "apps/worker");
 const production = process.argv.includes("--production");
 const prepareOnly = process.argv.includes("--prepare");
+const prepareStaged = process.argv.includes("--prepare-staged");
 const productionConfig = "wrangler.production.local.json";
 const command = [
   "d1",
@@ -37,6 +39,7 @@ function verifyTarget() {
   if (!production) return;
   if (
     prepareOnly ||
+    prepareStaged ||
     process.env.ENTREVAGAS_ALLOW_REMOTE_SYNC !== "yes" ||
     !process.env.CLOUDFLARE_API_TOKEN ||
     !process.env.CLOUDFLARE_ACCOUNT_ID ||
@@ -134,7 +137,7 @@ async function run() {
     expandedBytes: dump.length,
   };
   const digest = createHash("sha256").update(dump).digest("hex");
-  if (!prepareOnly) {
+  if (!prepareOnly && !prepareStaged) {
     const current = readPublished();
     if (current?.generated_at && current.generated_at > data.generatedAt)
       throw new Error("Snapshot anterior ao que está publicado");
@@ -192,10 +195,57 @@ async function run() {
     batchSize += bytes + 1;
   }
   flush();
+  const stageCount = statements.length;
   statements.push(
     `INSERT INTO okemprego_publish VALUES (${sql(token)},${sql(data.generatedAt)},${sql(received)},${sql(digest)},${data.count},${data.jobs.length});`,
     publishCatalogStatisticsSql + ";",
   );
+  if (prepareStaged) {
+    const directory =
+      process.argv[process.argv.indexOf("--prepare-staged") + 1];
+    if (!directory || directory.startsWith("-") || prepareOnly)
+      throw new Error("Indica um diretório novo após --prepare-staged");
+    mkdirSync(directory, { mode: 0o700 });
+    const save = (name: string, lines: string[]) =>
+      writeFileSync(join(directory, name), lines.join("\n") + "\n", {
+        flag: "wx",
+        mode: 0o600,
+      });
+    const staging = statements.slice(0, stageCount);
+    for (let offset = 0; offset < staging.length; offset += 10) {
+      const part = String(offset / 10 + 1).padStart(3, "0");
+      save(
+        `stage-${part}.sql`,
+        staging
+          .slice(offset, offset + 10)
+          .map((line) =>
+            line.replace(
+              "INSERT INTO okemprego_stage",
+              "INSERT OR IGNORE INTO okemprego_stage",
+            ),
+          ),
+      );
+      save(`bootstrap-${part}.sql`, [
+        bootstrapSnapshotSql(token, data.generatedAt, offset, offset + 10),
+      ]);
+    }
+    save("publish.sql", statements.slice(stageCount));
+    save("manifest.json", [
+      JSON.stringify(
+        {
+          token,
+          digest,
+          generatedAt: data.generatedAt,
+          parts: Math.ceil(stageCount / 10),
+          ...counts,
+        },
+        null,
+        2,
+      ),
+    ]);
+    console.log(JSON.stringify({ state: "prepared", ...counts }));
+    return;
+  }
   if (prepareOnly) {
     const index = process.argv.indexOf("--prepare");
     const file = process.argv[index + 1];
@@ -249,7 +299,7 @@ try {
       ? error.message
       : "Falha na sincronização do OkEmprego",
   );
-  if (verifiedTarget && !prepareOnly) {
+  if (verifiedTarget && !prepareOnly && !prepareStaged) {
     try {
       execute(
         "--command",

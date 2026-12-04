@@ -14,6 +14,7 @@ export { BonsCache } from "./ingestion/bons-cache";
 export default {
   fetch: api.fetch,
   async scheduled(controller, env) {
+    if (env.CATALOG_PAUSED === "true") return;
     const scoped = env.PUBLICATION_PERIMETER === "true";
     const sources = publicationSources(env);
     if (controller.cron === bonsCron) {

@@ -1,5 +1,6 @@
 // Cola na consola do preview autenticado só durante uma janela autorizada.
-// A execução mede cinco rotas, até 60 pedidos. Copia apenas o JSON impresso.
+// Ativa a comparação apenas para o ensaio representativo autorizado.
+const comparePageSizes = false;
 async function benchmarkWorker(
   route = "compact-first",
   repetitions = 12,
@@ -10,7 +11,10 @@ async function benchmarkWorker(
     throw Error("Abre o alias protegido do piloto.");
   const paths = {
     "compact-first": "/api/jobs?view=compact&limit=75",
-    "compact-legacy": "/api/jobs?view=compact&limit=200",
+    "compact-first-50": "/api/jobs?view=compact&limit=50",
+    search: "/api/jobs?view=compact&limit=75&q=tecnologia",
+    "bulk-denied": "/api/jobs?view=index&limit=200",
+    temporary: "/api/temporary",
     "compact-next":
       "/api/jobs?view=compact&limit=150&cursor=" +
       encodeURIComponent(cursor ?? ""),
@@ -29,6 +33,7 @@ async function benchmarkWorker(
   const elapsedMs = [];
   let reason = null;
   let nextCursor = null;
+  let firstIds = [];
   for (let i = 0; i < repetitions; i++) {
     const start = performance.now();
     try {
@@ -38,7 +43,9 @@ async function benchmarkWorker(
         redirect: "error",
       });
       const body = await response.text();
-      if (!response.ok) {
+      const expectedStatus =
+        route === "bulk-denied" ? 400 : route === "catalog" ? 404 : 200;
+      if (response.status !== expectedStatus) {
         reason = { status: response.status, error1102: /\b1102\b/.test(body) };
         break;
       }
@@ -49,30 +56,42 @@ async function benchmarkWorker(
       const data = JSON.parse(body);
       const synthetic = (job) =>
         job.sourceUrl?.startsWith("https://example.invalid/") &&
-        (job.id?.startsWith("benchmark--") || job.id === "okemprego--ensaio2");
+        job.id?.startsWith("vaga-");
       const expected = {
         "compact-first": 75,
+        "compact-first-50": 50,
         "compact-next": 150,
-        "compact-legacy": 200,
       }[route];
       if (
         expected !== undefined &&
         (!Array.isArray(data.jobs) ||
           data.jobs.length !== expected ||
-          !data.jobs.every(synthetic))
+          !data.jobs.every(synthetic) ||
+          new Set(data.jobs.map(({ id }) => id)).size !== expected ||
+          (route === "compact-next" &&
+            data.jobs.some(({ id }) => visited.has(id))))
       ) {
         reason = { status: response.status, catalog: "unexpected" };
         break;
       }
       if (
-        (route === "catalog" &&
-          !(data.active >= 1500 && data.active <= 1502)) ||
-        (route === "sources" && !Array.isArray(data.sources))
+        (route === "catalog" && data.error !== "SCOPED_TOTALS_UNAVAILABLE") ||
+        (route === "search" &&
+          (!data.jobs?.length ||
+            !data.jobs.every(
+              (job) => synthetic(job) && /tecnologia/i.test(job.title),
+            ))) ||
+        (route === "sources" &&
+          (data.sources?.length !== 1 || data.sources[0].id !== "okemprego")) ||
+        (route === "temporary" &&
+          (data.enabled !== false || data.jobs?.length !== 0)) ||
+        (route === "bulk-denied" && data.error !== "INVALID_QUERY")
       ) {
         reason = { status: response.status, catalog: "unexpected" };
         break;
       }
       nextCursor = data.nextCursor ?? null;
+      if (route === "compact-first") firstIds = data.jobs.map(({ id }) => id);
       if (route === "compact-first" && !nextCursor) {
         reason = { status: response.status, catalog: "missing_cursor" };
         break;
@@ -100,22 +119,44 @@ async function benchmarkWorker(
     }),
     reason,
     nextCursor,
+    firstIds,
   };
 }
 
 const results = [];
 let cursor = null;
-for (const route of [
-  "catalog",
-  "compact-first",
-  "sources",
-  "compact-next",
-  "compact-legacy",
-]) {
-  const { nextCursor, ...phase } = await benchmarkWorker(route, 12, cursor);
+const visited = new Set();
+const phases = comparePageSizes
+  ? [
+      ["compact-first", 12],
+      ["compact-first-50", 12],
+      ["compact-first", 12],
+      ["compact-next", 8],
+      ["search", 8],
+      ["sources", 6],
+      ["bulk-denied", 1],
+    ]
+  : [
+      ["catalog", 9],
+      ["compact-first", 9],
+      ["sources", 9],
+      ["compact-next", 9],
+      ["search", 9],
+      ["temporary", 9],
+      ["bulk-denied", 1],
+    ];
+for (const [route, repetitions] of phases) {
+  const { nextCursor, firstIds, ...phase } = await benchmarkWorker(
+    route,
+    repetitions,
+    cursor,
+  );
   results.push(phase);
   if (phase.reason) break;
-  if (route === "compact-first") cursor = nextCursor;
+  if (route === "compact-first") {
+    cursor = nextCursor;
+    for (const id of firstIds) visited.add(id);
+  }
   await new Promise((resolve) => globalThis.setTimeout(resolve, 2400));
 }
 console.log(JSON.stringify(results));

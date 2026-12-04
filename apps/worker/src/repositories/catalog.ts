@@ -23,11 +23,17 @@ type CatalogRow = {
   first_seen_at: string;
   last_seen_at: string;
   last_verified_at: string;
-  refs: string;
   expired: number;
   position?: number;
   public_id?: string;
-};
+} & (
+  | { refs: string }
+  | {
+      published_source_id: string;
+      published_source_name: string;
+      published_source_url: string;
+    }
+);
 export type Cursor = {
   at: string;
   id: string;
@@ -282,8 +288,9 @@ export async function persistVerification(
     await db.batch([...statements, db.prepare(publishCatalogStatisticsSql)]);
 }
 
-const projection = `j.id, j.sort_at, j.geo_scope, j.content,
-  j.first_seen_at, j.last_seen_at, j.last_verified_at, (
+const jobProjection = `j.id, j.sort_at, j.geo_scope, j.content,
+  j.first_seen_at, j.last_seen_at, j.last_verified_at`;
+const projection = `${jobProjection}, (
   SELECT json_group_array(json_object('sourceId', source_id, 'sourceName', name, 'externalId', external_id, 'url', url))
   FROM job_sources WHERE job_id = j.id
 ) AS refs`;
@@ -307,7 +314,17 @@ function toJob(row: CatalogRow, inIndex = false): Job {
       descriptionExcerpt: null,
     }),
     id: row.public_id ?? row.id,
-    sourceReferences: JSON.parse(row.refs) as JobReference[],
+    sourceReferences:
+      "refs" in row
+        ? (JSON.parse(row.refs) as JobReference[])
+        : [
+            {
+              sourceId: row.published_source_id,
+              sourceName: row.published_source_name,
+              externalId: row.public_id ?? row.id,
+              url: row.published_source_url,
+            },
+          ],
     firstSeenAt: row.first_seen_at,
     lastSeenAt: row.last_seen_at,
     lastVerifiedAt: row.last_verified_at,
@@ -317,15 +334,15 @@ function toJob(row: CatalogRow, inIndex = false): Job {
 
 type PublicationScope = { sources: string[]; itjobsCutoff: string | null };
 
+const eligibleReference = `FROM job_sources ref WHERE ref.job_id=j.id AND ref.status='ACTIVE'
+      AND ref.source_id IN (SELECT value FROM json_each(?))
+      AND ref.url=json_extract(j.content,'$.sourceUrl')
+      AND (ref.source_id<>'itjobs' OR j.first_seen_at>?)`;
+
 function eligiblePublication(scope?: PublicationScope) {
   return scope
     ? {
-        sql: `AND EXISTS (
-      SELECT 1 FROM job_sources ref WHERE ref.job_id=j.id AND ref.status='ACTIVE'
-      AND ref.source_id IN (SELECT value FROM json_each(?))
-      AND ref.url=json_extract(j.content,'$.sourceUrl')
-      AND (ref.source_id<>'itjobs' OR j.first_seen_at>?)
-    )`,
+        sql: `AND EXISTS (SELECT 1 ${eligibleReference})`,
         params: [JSON.stringify(scope.sources), scope.itjobsCutoff ?? ""],
       }
     : { sql: "", params: [] };
@@ -347,6 +364,17 @@ export async function getJobs(
   const international = "INTERNATIONAL_REMOTE_PT_ELIGIBLE";
   const query = catalogQuery(filters, now, q, skill);
   const allowed = eligiblePublication(publication);
+  const fields = publication
+    ? `${jobProjection}, published.source_id AS published_source_id,
+       published.name AS published_source_name, published.url AS published_source_url,
+       public.public_id`
+    : projection;
+  const published = publication
+    ? `CROSS JOIN job_sources published ON published.rowid=(
+           SELECT ref.rowid ${eligibleReference} LIMIT 1
+         )
+       CROSS JOIN catalog_public_ids public ON public.job_id=j.id`
+    : "";
   const scopes =
     !inIndex || filters.domestic
       ? [domestic]
@@ -362,20 +390,22 @@ export async function getJobs(
     const { results: rows } = await db
       .prepare(
         `
-      SELECT ${projection}, 0 AS expired ${publication ? ", (SELECT public_id FROM catalog_public_ids WHERE job_id=j.id) AS public_id" : ""} ${match ? ", catalog_search.rowid AS position" : ""}
+      SELECT ${fields}, 0 AS expired ${match ? ", catalog_search.rowid AS position" : ""}
       FROM ${match ? "catalog_search CROSS JOIN jobs j ON j.rowid=catalog_search.rowid" : "jobs j"}
+      ${published}
       WHERE ${match ? "catalog_search MATCH ? AND" : ""}
-        j.geo_scope = ? AND (j.expires_at IS NULL OR j.expires_at > ?) AND ${active} ${allowed.sql} ${query.conditions}
+        j.geo_scope = ? AND (j.expires_at IS NULL OR j.expires_at > ?)
+        AND ${publication ? preferred : active} ${query.conditions}
       ${searchPosition ? "AND catalog_search.rowid < ?" : ""}
       ${after && !match ? "AND j.sort_at <= ? AND (j.sort_at, j.id) < (?, ?)" : ""}
       ORDER BY ${match ? "catalog_search.rowid DESC" : "j.sort_at DESC, j.id DESC"} LIMIT ?
     `,
       )
       .bind(
+        ...allowed.params,
         ...(match ? [match] : []),
         scope,
         now,
-        ...allowed.params,
         ...query.values,
         ...(searchPosition ? [searchPosition] : []),
         ...(after && !match ? [after.at, after.at, after.id] : []),

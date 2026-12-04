@@ -1,6 +1,9 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { bootstrapSnapshotSql } from "./okemprego-bootstrap";
+import { publishCatalogStatisticsSql } from "../apps/worker/src/repositories/catalog-statistics";
 import {
   encodeCatalogJob,
   compactCatalogPage,
@@ -128,7 +131,77 @@ function sqlValue(value: SQLInputValue) {
 }
 
 const [mode, volume, destination] = process.argv.slice(2);
-if (mode === "--sql") {
+if (mode === "--publication-snapshots") {
+  const size = Number(volume);
+  if (
+    !sizes.includes(size) ||
+    !destination ||
+    !resolve(destination).startsWith(resolve("artifacts") + sep)
+  )
+    throw Error("Indica um tamanho válido e um diretório novo em artifacts/.");
+  mkdirSync(destination, { mode: 0o700 });
+  const timestamp = Date.now() - 3_000;
+  for (const changed of [false, true]) {
+    const time = new Date(timestamp + (changed ? 1_000 : 0)).toISOString();
+    const token = randomUUID();
+    const rows = [...fixture(size)]
+      .filter(({ job }) => job[6] === null)
+      .slice(changed ? 1 : 0)
+      .map(({ job }, index) => {
+        const id = "okemprego--" + job[0];
+        const content = JSON.parse(String(job[2]));
+        if (changed && index % 20 === 0) content.title += " revisto";
+        const json = JSON.stringify(content);
+        return [id, id, content.sourceUrl, json, null];
+      });
+    const sql = [];
+    for (let offset = 0; offset < rows.length; offset += 20) {
+      const payload = JSON.stringify(rows.slice(offset, offset + 20));
+      sql.push(
+        `INSERT INTO okemprego_stage VALUES (${sqlValue(token)},${offset / 20},${sqlValue(payload)},${sqlValue(time)});`,
+      );
+    }
+    const digest = createHash("sha256")
+      .update(JSON.stringify(rows))
+      .digest("hex");
+    if (!changed) {
+      const batches = [];
+      for (let offset = 0; offset < sql.length; offset += 10)
+        batches.push(bootstrapSnapshotSql(token, time, offset, offset + 10));
+      writeFileSync(
+        resolve(destination, "initial-bootstrap.sql"),
+        batches.join("\n") + "\n",
+        { flag: "wx", mode: 0o600 },
+      );
+      const tranches = resolve(destination, "bootstrap-tranches");
+      mkdirSync(tranches, { mode: 0o700 });
+      batches.forEach((batch, index) =>
+        writeFileSync(
+          resolve(
+            tranches,
+            `bootstrap-${String(index + 1).padStart(3, "0")}.sql`,
+          ),
+          batch + "\n",
+          { flag: "wx", mode: 0o600 },
+        ),
+      );
+    }
+    const publish = `INSERT INTO okemprego_publish VALUES (${sqlValue(token)},${sqlValue(time)},${sqlValue(time)},${sqlValue(digest)},${rows.length},${rows.length});`;
+    writeFileSync(
+      resolve(destination, changed ? "delta-stage.sql" : "initial-stage.sql"),
+      sql.join("\n") + "\n",
+      { flag: "wx", mode: 0o600 },
+    );
+    writeFileSync(
+      resolve(
+        destination,
+        changed ? "delta-publish.sql" : "initial-publish.sql",
+      ),
+      publish + "\n" + publishCatalogStatisticsSql + ";\n",
+      { flag: "wx", mode: 0o600 },
+    );
+  }
+} else if (mode === "--sql") {
   const size = Number(volume);
   if (
     !sizes.includes(size) ||
@@ -149,7 +222,7 @@ if (mode === "--sql") {
 } else {
   if (mode)
     throw Error(
-      "Usa o benchmark local sem argumentos ou --sql <tamanho> <destino>.",
+      "Usa o benchmark local sem argumentos, --sql ou --publication-snapshots.",
     );
   for (const size of sizes) await benchmark(size);
 }

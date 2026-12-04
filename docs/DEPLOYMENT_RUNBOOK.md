@@ -30,7 +30,7 @@ Confirmar a disponibilidade dos nomes, os planos gratuitos, a conta, o primeiro 
     npm exec -w @entrevagas/worker -- wrangler whoami
     npm exec -w @entrevagas/worker -- wrangler d1 create entrevagas-catalog-production
 
-Definir `ENTREVAGAS_PRODUCTION_D1_ID` com o UUID devolvido. Definir `ENTREVAGAS_RATE_LIMIT_NAMESPACE` com um número único na conta para ativar a limitação aproximada de 150 pedidos por minuto, por IP e localização Cloudflare. O gerador exclui o ficheiro gerado do Git e protege um ficheiro local já existente.
+Definir `ENTREVAGAS_PRODUCTION_D1_ID` com o UUID devolvido. Definir `ENTREVAGAS_RATE_LIMIT_NAMESPACE` com um número único na conta para ativar a limitação aproximada de 60 pedidos por minuto, por IP e localização Cloudflare. O gerador exclui o ficheiro gerado do Git e protege um ficheiro local já existente.
 
     node scripts/configure-production.mjs
     npm exec -w @entrevagas/worker -- wrangler d1 migrations list DB --remote --config wrangler.production.local.json

@@ -51,6 +51,7 @@ const okListing = z.object({
   experienceLevel: nullableText,
   postedAt: nullableText,
   expiresAt: nullableText,
+  validThrough: nullableText,
   sector: nullableText,
   skills: z.array(z.string()).nullish(),
   salary: z
@@ -143,6 +144,10 @@ export function normalizeOkEmprego(input: unknown): IncomingJob {
     ]),
   ].slice(0, 30);
   const currency = item.salary?.currency?.toUpperCase();
+  const [expiresAt] = [item.validThrough, item.expiresAt]
+    .map((value) => parsePublication(value ?? undefined))
+    .filter((value) => value !== null)
+    .sort();
   const content = jobContent.parse({
     title,
     companyName: cleanText(item.company, 140),
@@ -179,7 +184,7 @@ export function normalizeOkEmprego(input: unknown): IncomingJob {
     salaryPeriod: periods[item.salary?.period ?? ""] ?? null,
     descriptionExcerpt: null,
     publishedAt: parsePublication(item.postedAt ?? undefined),
-    expiresAt: parsePublication(item.expiresAt ?? undefined),
+    expiresAt: expiresAt ?? null,
     sourceUrl: url.href,
     applicationUrl: url.href,
   });

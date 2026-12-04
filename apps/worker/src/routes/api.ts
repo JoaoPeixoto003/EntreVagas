@@ -74,6 +74,7 @@ export type Bindings = ApprovalBindings & {
   PUBLIC_CATALOG_CACHE?: "true" | "false";
   PUBLIC_WEB_ORIGIN?: string;
   PUBLIC_WEB_ONLY?: "true" | "false";
+  CATALOG_PAUSED?: "true" | "false";
   CATALOG_RATE_LIMIT?: {
     limit(input: { key: string }): Promise<{ success: boolean }>;
   };
@@ -138,6 +139,11 @@ api.use("*", async (context, next) => {
     return context.json({ error: "ORIGIN_REQUIRED" }, 403);
   }
   const address = context.req.header("CF-Connecting-IP");
+  if (context.env.CATALOG_PAUSED === "true" && url.pathname !== "/api/health") {
+    context.header("Retry-After", "900");
+    context.header("Cache-Control", "no-store");
+    return context.json({ error: "CATALOG_PAUSED" }, 503);
+  }
   if (
     context.env.PUBLICATION_PERIMETER === "true" &&
     url.pathname !== "/api/health" &&
@@ -476,8 +482,16 @@ api.get("/api/jobs/:id", async (context) => {
   return context.json(job);
 });
 api.notFound((context) => context.json({ error: "NOT_FOUND" }, 404));
-api.onError((_error, context) => {
-  console.error(JSON.stringify({ event: "catalog-api-error" }));
+api.onError((error, context) => {
   context.header("Cache-Control", "no-store");
+  if (
+    /\bD1_ERROR\b/i.test(error.message) &&
+    /\b(quota|daily)\b/i.test(error.message)
+  ) {
+    console.error(JSON.stringify({ event: "catalog-quota-exceeded" }));
+    context.header("Retry-After", "900");
+    return context.json({ error: "CATALOG_QUOTA_EXCEEDED" }, 503);
+  }
+  console.error(JSON.stringify({ event: "catalog-api-error" }));
   return context.json({ error: "CATALOG_UNAVAILABLE" }, 503);
 });

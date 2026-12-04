@@ -168,12 +168,21 @@ export type PublicationCursor = {
 };
 
 const cursorMaterial = (value: string) => new TextEncoder().encode(value);
-export async function publicationCursorCodec(secret: string, query: string) {
+let publicationKey: { secret: string; key: CryptoKey } | undefined;
+
+async function cursorKey(secret: string) {
+  if (publicationKey?.secret === secret) return publicationKey.key;
   const hash = await crypto.subtle.digest("SHA-256", cursorMaterial(secret));
   const key = await crypto.subtle.importKey("raw", hash, "AES-GCM", false, [
     "encrypt",
     "decrypt",
   ]);
+  publicationKey = { secret, key };
+  return key;
+}
+
+export async function publicationCursorCodec(secret: string, query: string) {
+  const key = await cursorKey(secret);
   const additionalData = cursorMaterial(query);
   return {
     async encode(cursor: PublicationCursor) {
