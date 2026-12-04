@@ -179,3 +179,12 @@ export const jobicy: JobSourceAdapter = {
     );
   },
 };
+
+export const publicationJobicy: JobSourceAdapter = {
+  ...jobicy,
+  async fetchPage(feed, cursor) {
+    const page = await jobicy.fetchPage(feed, cursor);
+    for (const { content } of page.jobs) content.descriptionExcerpt = null;
+    return page;
+  },
+};

@@ -36,7 +36,7 @@ export default {
       controller.cron === "17 */4 * * *" &&
       (!scoped || sources.includes("jobicy"))
     )
-      await scheduledSync(env.DB, controller.scheduledTime);
+      await scheduledSync(env.DB, controller.scheduledTime, scoped);
     else if (controller.cron === approvalCron.itjobs) {
       const adapter = approvedAdapter("itjobs", env);
       if (adapter && (!scoped || sources.includes("itjobs")))

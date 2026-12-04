@@ -9,7 +9,7 @@ import {
 import { readSourceCounts } from "../repositories/catalog-statistics";
 import { SourceError } from "../sources/http";
 import type { JobSourceAdapter } from "../sources/contracts";
-import { jobicy } from "../sources/adapters/jobicy";
+import { jobicy, publicationJobicy } from "../sources/adapters/jobicy";
 import { sourceRegistry } from "../sources/registry";
 import type { BonsSnapshot } from "./bons-cache";
 
@@ -230,8 +230,16 @@ export async function syncSource(
   return result;
 }
 
-export async function scheduledSync(db: D1Database, scheduledAt: number) {
+export async function scheduledSync(
+  db: D1Database,
+  scheduledAt: number,
+  publication = false,
+) {
   // One source per invocation. Additional adapters get independent checkpoints and intervals.
   const index = Math.floor(scheduledAt / (4 * hour)) % activeSources.length;
-  await syncSource(db, activeSources[index]);
+  const adapter = activeSources[index];
+  await syncSource(
+    db,
+    publication && adapter === jobicy ? publicationJobicy : adapter,
+  );
 }

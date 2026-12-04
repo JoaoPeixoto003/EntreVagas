@@ -11,7 +11,6 @@ import { catalogFilters } from "@entrevagas/shared/catalog-query";
 import { removedIds } from "../repositories/removals";
 import type { ApprovalBindings } from "../sources/approved";
 import { Hono } from "hono";
-import { TrieRouter } from "hono/router/trie-router";
 import { secureHeaders } from "hono/secure-headers";
 import {
   encodeCatalogJob,
@@ -80,9 +79,7 @@ export type Bindings = ApprovalBindings & {
     limit(input: { key: string }): Promise<{ success: boolean }>;
   };
 };
-export const api = new Hono<{ Bindings: Bindings }>({
-  router: new TrieRouter(),
-});
+export const api = new Hono<{ Bindings: Bindings }>();
 
 api.use(
   "*",

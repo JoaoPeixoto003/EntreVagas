@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogPage, jobSchema } from "@entrevagas/shared";
-import { syncSource } from "../src/ingestion/sync";
+import { scheduledSync, syncSource } from "../src/ingestion/sync";
 import {
   getJob,
   persistPage,
@@ -39,6 +39,41 @@ beforeEach(async () => {
 });
 
 describe("D1 public catalog", () => {
+  it("persists Jobicy publication listings without their excerpt, preserving its derived skills", async () => {
+    const raw = {
+      id: 61,
+      url: "https://jobicy.com/jobs/61-test",
+      jobTitle: "Engineer",
+      companyName: "Fixture Employer",
+      jobGeo: "Portugal",
+      jobExcerpt: "<p>Python and SQL</p>",
+      pubDate: now,
+    };
+    const existing = normalizeJobicy(raw)!;
+    await persistPage(db, page(existing), now);
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) =>
+        new URL(String(input)).pathname.endsWith("/status")
+          ? Response.json({ success: true, jobs: [] })
+          : Response.json({ success: true, jobs: [raw] }),
+      );
+    try {
+      await scheduledSync(db, Date.now(), true);
+      expect(await getJob(db, "jobicy--61", now)).toMatchObject({
+        descriptionExcerpt: null,
+        skills: existing.content.skills,
+        sourceUrl: raw.url,
+      });
+      expect(existing.content).toMatchObject({
+        descriptionExcerpt: "Python and SQL",
+      });
+      expect(existing.content.skills).toContain("Python");
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it("applies migrations, persists listings and is idempotent by external ID", async () => {
     expect((await persistPage(db, page(listing(1)), now)).inserted).toBe(1);
     expect(

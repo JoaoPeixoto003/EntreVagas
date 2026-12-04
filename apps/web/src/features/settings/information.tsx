@@ -322,12 +322,12 @@ export function Privacy() {
           <Link className="text-link" to="/fontes">
             fontes identificadas
           </Link>
-          . Títulos, nomes de empregadores, localizações e excertos podem
-          identificar pessoas singulares no contexto profissional. Quando
-          disponibilizado publicamente, o catálogo pode apresentar estes dados a
-          quem consulta vagas e às aplicações que usem os endpoints públicos.
-          Anúncios indisponíveis deixam de aparecer no catálogo ativo. Pode
-          subsistir um registo técnico para verificar fechos e evitar a
+          . Títulos, nomes de empregadores e localizações podem identificar
+          pessoas singulares no contexto profissional. O catálogo público
+          apresenta apenas os metadados autorizados, com atribuição e ligação à
+          fonte. Excertos e descrições dos anúncios ficam fora das respostas
+          públicas. Anúncios indisponíveis deixam de aparecer no catálogo ativo.
+          Pode subsistir um registo técnico para verificar fechos e evitar a
           republicação, dentro dos limites da fonte. Em caso de retirada
           definitiva, conservam-se os identificadores mínimos necessários para
           impedir a republicação. Podes pedir a revisão de um anúncio pelo mesmo
