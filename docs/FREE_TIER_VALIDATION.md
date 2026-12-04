@@ -138,3 +138,14 @@ O piloto remoto seguinte usou 1 500 vagas sintéticas. A primeira página mediu 
 Com o caminho público otimizado, uma sessão equivalente faz **9 pedidos** e lê **1 856 linhas D1** com 10 000 ou 15 000 vagas sintéticas. A versão anterior lia 2 614 linhas. Para 200 utilizadores e duas sessões diárias por pessoa, o cenário soma 3 600 GET e 742 400 leituras de utilização diária. Acrescentando seis ciclos alterados de Jobicy e ITJobs e um delta OkEmprego de 5% com uma retirada, projeta **3 022 915 leituras e 9 103 escritas D1 por dia**. Sobram **977 085 leituras e 70 897 escritas** face aos tetos operacionais de 4 milhões e 80 mil. Os custos de novas retiradas, abuso, carga inicial e CPU de Bons Empregos são separados. As escritas da importação inicial devem ser planeadas em dias e tranches com saldo próprio.
 
 A configuração de produção limita a API a 60 pedidos por minuto, por IP e localização Cloudflare, antes da consulta ao D1. A API recusa o excesso com 429 e `Retry-After`. O controlo operacional `CATALOG_PAUSED=true` devolve 503 sem consulta a D1, mantém health e impede crons de ingestão. Um erro de quota D1 também devolve 503, sem cache e com `Retry-After`. As ações e dados locais não exigem acesso ao catálogo. A limitação por IP não estabelece um teto global e as invocações recusadas podem contar para a quota Worker. [Limites e pausa operacional](FINAL_RELEASE_RUNBOOK.md#controlo-diário-e-margem-de-cpu)
+
+### Alternativa de 50 vagas na primeira página
+
+A comparação em D1 local com 10 000 vagas mantém a cobertura de utilização. Para ver 75 vagas seguidas em Explorar ou na Visão Geral, com primeira página de 50 e continuação de 150, o cliente faz dois pedidos. Para percorrer pelo menos 225 vagas na pesquisa, faz três. O cálculo inclui as vagas adicionais desses lotes, dois detalhes, estado das temporárias e retiradas.
+
+| Primeira página / continuação | Pedidos por sessão | Leituras por sessão | Leituras projetadas para 200 utilizadores/dia | Margem face a 4 M |
+| ----------------------------- | -----------------: | ------------------: | --------------------------------------------: | ----------------: |
+| 75 / 150                      |                  9 |               1 856 |                                     3 022 915 |           977 085 |
+| 50 / 150                      |                 12 |               3 696 |                                     3 758 915 |           241 085 |
+
+A projeção mantém duas sessões por pessoa e os mesmos custos de sincronização, incluindo um delta OkEmprego de 5%. Com 50 vagas iniciais, dá **4 800 GET de utilizadores** e **9 103 escritas D1/dia** incluindo sincronizações. A margem de leituras é cerca de 6% do teto operacional, além da reserva de 20% das quotas nominais. Retiradas adicionais, tráfego abusivo e picos nas fontes precisam de acompanhamento.

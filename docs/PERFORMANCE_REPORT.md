@@ -257,3 +257,22 @@ Percorrer 225 vagas com a candidata custou 2 pedidos e 912 leituras em Explorar,
 ## Piloto da versão otimizada para o arranque
 
 Em 4 de dezembro de 2026, o Firefox autenticado concluiu **59 GET** com **1 500 vagas sintéticas**, sem falhas funcionais. A Cloudflare registou **11,371 ms de CPU** no primeiro bloco de 75 vagas (p99 observado e máximo), com inicialização registada nesse bloco. A segunda série de 75 atingiu 2,459 ms. A série de 50 atingiu 2,402 ms depois do primeiro bloco. A sequência confirma a melhoria em pedidos aquecidos e deixa por medir a primeira invocação com 50 vagas. Os 11,371 ms são CPU da invocação. A métrica separada de inicialização não foi somada a esse valor. A cache permaneceu privada, a descarga integral foi recusada e a paginação manteve a identidade das vagas. A margem de arranque da configuração atual continua insuficientemente demonstrada.
+
+### Primeira invocação com 50 vagas
+
+Em 4 de dezembro de 2026, um ensaio privado isolou a primeira invocação do Worker com 128 vagas sintéticas. Os quatro GET autenticados passaram: página de 50, continuação de 78 sem duplicados, pesquisa e nova página de 50. O primeiro GET mediu **11,443 ms de CPU**, com inicialização registada separadamente. A continuação mediu 7,529 ms e a pesquisa 3,299 ms. Como a primeira invocação excedeu 10 ms, a alteração para 50 vagas não foi adotada. A amostra confirma o caso medido e não caracteriza uma distribuição de CPU.
+
+O saldo prévio confirmado era 4 723 396 leituras e 35 044 escritas D1. Após o ensaio, a leitura do painel mostrou 4 717 372 leituras e 32 169 escritas disponíveis. O comando de rollback do Wrangler devolveu um erro de transporte. A verificação independente confirmou a versão anterior a 100% do tráfego, os dois registos iniciais no D1 e o desafio Access na raiz, no alias e no hash do preview. A produção permaneceu sem deployment.
+
+### Comparação local dos routers
+
+Com 128 vagas sintéticas e uma primeira página de 75, foram comparados quatro percursos em workerd local, com doze isolates distintos por percurso. A instrumentação complementar em Node usou módulos novos e D1 local. Os tempos por etapa são duração local, incluindo espera quando a operação é assíncrona.
+
+| Router no percurso local | Mediana de encaminhamento (Node) | Mediana HTTP de `/api/jobs` (workerd) | Leituras D1 |
+| ------------------------ | -------------------------------: | ------------------------------------: | ----------: |
+| SmartRouter, GET direto  |                         1,064 ms |                              9,875 ms |         305 |
+| SmartRouter, após health |                         0,002 ms |                              7,642 ms |         305 |
+| TrieRouter, GET direto   |                         0,185 ms |                              9,262 ms |         305 |
+| TrieRouter, após health  |                         0,089 ms |                              7,567 ms |         305 |
+
+Nos GET diretos, as medianas instrumentadas de validação foram 1,485/1,418 ms, de obtenção da primeira chave AES-GCM 0,341/0,295 ms e de espera pelo D1 6,790/6,498 ms, SmartRouter/TrieRouter. A duração D1 inclui RPC e não é CPU Worker. Os resultados sustentam trocar o router e manter as restantes etapas. A latência local e a diferença no encaminhamento não garantem o CPU medido pela Cloudflare.

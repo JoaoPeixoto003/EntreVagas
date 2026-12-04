@@ -134,7 +134,7 @@ const [mode, volume, destination] = process.argv.slice(2);
 if (mode === "--publication-snapshots") {
   const size = Number(volume);
   if (
-    !sizes.includes(size) ||
+    (size !== 128 && !sizes.includes(size)) ||
     !destination ||
     !resolve(destination).startsWith(resolve("artifacts") + sep)
   )

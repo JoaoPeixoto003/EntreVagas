@@ -1,6 +1,8 @@
 // Cola na consola do preview autenticado só durante uma janela autorizada.
 // Ativa a comparação apenas para o ensaio representativo autorizado.
 const comparePageSizes = false;
+const coldStart = false;
+const coldPageSize = 50;
 async function benchmarkWorker(
   route = "compact-first",
   repetitions = 12,
@@ -60,7 +62,7 @@ async function benchmarkWorker(
       const expected = {
         "compact-first": 75,
         "compact-first-50": 50,
-        "compact-next": 150,
+        "compact-next": coldStart ? 128 - coldPageSize : 150,
       }[route];
       if (
         expected !== undefined &&
@@ -91,8 +93,12 @@ async function benchmarkWorker(
         break;
       }
       nextCursor = data.nextCursor ?? null;
-      if (route === "compact-first") firstIds = data.jobs.map(({ id }) => id);
-      if (route === "compact-first" && !nextCursor) {
+      if (route === "compact-first" || route === "compact-first-50")
+        firstIds = data.jobs.map(({ id }) => id);
+      if (
+        (route === "compact-first" || route === "compact-first-50") &&
+        !nextCursor
+      ) {
         reason = { status: response.status, catalog: "missing_cursor" };
         break;
       }
@@ -126,25 +132,33 @@ async function benchmarkWorker(
 const results = [];
 let cursor = null;
 const visited = new Set();
-const phases = comparePageSizes
+const coldFirst = coldPageSize === 75 ? "compact-first" : "compact-first-50";
+const phases = coldStart
   ? [
-      ["compact-first", 12],
-      ["compact-first-50", 12],
-      ["compact-first", 12],
-      ["compact-next", 8],
-      ["search", 8],
-      ["sources", 6],
-      ["bulk-denied", 1],
+      [coldFirst, 1],
+      ["compact-next", 1],
+      ["search", 1],
+      [coldFirst, 1],
     ]
-  : [
-      ["catalog", 9],
-      ["compact-first", 9],
-      ["sources", 9],
-      ["compact-next", 9],
-      ["search", 9],
-      ["temporary", 9],
-      ["bulk-denied", 1],
-    ];
+  : comparePageSizes
+    ? [
+        ["compact-first", 12],
+        ["compact-first-50", 12],
+        ["compact-first", 12],
+        ["compact-next", 8],
+        ["search", 8],
+        ["sources", 6],
+        ["bulk-denied", 1],
+      ]
+    : [
+        ["catalog", 9],
+        ["compact-first", 9],
+        ["sources", 9],
+        ["compact-next", 9],
+        ["search", 9],
+        ["temporary", 9],
+        ["bulk-denied", 1],
+      ];
 for (const [route, repetitions] of phases) {
   const { nextCursor, firstIds, ...phase } = await benchmarkWorker(
     route,
@@ -153,7 +167,7 @@ for (const [route, repetitions] of phases) {
   );
   results.push(phase);
   if (phase.reason) break;
-  if (route === "compact-first") {
+  if (route === "compact-first" || route === "compact-first-50") {
     cursor = nextCursor;
     for (const id of firstIds) visited.add(id);
   }
