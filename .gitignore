@@ -30,3 +30,15 @@ backups/
 *.pfx
 *.kdbx
 storageState*.json
+
+# Private local credentials, browser state and manual exports
+/.private/
+.npmrc
+.netrc
+credentials.json
+cloudflare-config.json
+browser-cookies*.json
+wrangler.production.json
+/exports/
+/*.sql
+/workspace*.csv
