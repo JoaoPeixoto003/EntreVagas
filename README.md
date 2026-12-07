@@ -7,7 +7,7 @@
 
 ![React](https://img.shields.io/badge/React-UI-149ECA) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6) ![Cloudflare](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Workers%20%2B%20D1-F48120) ![Estado](https://img.shields.io/badge/estado-candidata%20a%20lan%C3%A7amento-245749)
 
-O EntreVagas ajuda a descobrir oportunidades em Portugal, guardar vagas e acompanhar candidaturas. É um projeto independente, gratuito e sem conta. O domínio oficial é [entrevagas.app](https://entrevagas.app). A v1.0 aguarda validação final antes da abertura do catálogo.
+O EntreVagas ajuda a descobrir oportunidades em Portugal, guardar vagas e acompanhar candidaturas. É um projeto independente, gratuito e sem conta. O domínio oficial é [entrevagas.app](https://entrevagas.app). O código está público para avaliação do projeto. A Beta ainda não foi lançada e o catálogo de produção continua fechado.
 
 ## Capturas
 

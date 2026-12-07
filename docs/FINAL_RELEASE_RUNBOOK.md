@@ -14,7 +14,7 @@ node scripts/configure-production.mjs
 
 O gerador lê `ENTREVAGAS_PRODUCTION_D1_ID` e `ENTREVAGAS_RATE_LIMIT_NAMESPACE` do ambiente e escreve uma configuração privada ignorada pelo Git. Reutilizar o Pages `entrevagas` e os recursos de produção dedicados que forem identificados no painel. O D1 e o Worker do ensaio têm dados sintéticos e devem permanecer separados. A existência de D1 e Worker próprios de produção ainda não foi confirmada. Se faltarem, pedir autorização para provisionar apenas esses recursos Free.
 
-O Pages serve `https://entrevagas.app` e encaminha a API na mesma origem pelo binding `CATALOG` para `entrevagas-catalog-production`. Manter `workers.dev`, previews diretos, rotas públicas do Worker e cron desativados. Aplicar todas as migrações até `0011` antes de apontar o Pages ao Worker e confirmar um D1 vazio ou com proveniência autorizada. Verificar pesquisa, CSP, previews, domínio alternativo Pages e cache. O perímetro limita as páginas a 150 ofertas, usa cursores opacos e aplica limitação por IP. Respostas de catálogo seguem `no-store`, incluindo consultas livres e vagas temporárias. CORS e limites por IP reduzem abuso e não equivalem a impedir extração.
+O Pages serve `https://entrevagas.app` e encaminha a API na mesma origem pelo binding `CATALOG` para o Worker de produção indicado no registo privado. Manter `workers.dev`, previews diretos, rotas públicas do Worker e cron desativados. Aplicar todas as migrações até `0011` antes de apontar o Pages ao Worker e confirmar um D1 vazio ou com proveniência autorizada. Verificar pesquisa, CSP, previews, domínio alternativo Pages e cache. O perímetro limita as páginas a 150 ofertas, usa cursores opacos e aplica limitação por IP. Respostas de catálogo seguem `no-store`, incluindo consultas livres e vagas temporárias. CORS e limites por IP reduzem abuso e não equivalem a impedir extração.
 
 Após autorização, usar o prompt interativo do Wrangler para instalar `PUBLIC_CURSOR_SECRET` (pelo menos 32 caracteres aleatórios) e, só se ITJobs puder ser ativada, `ITJOBS_API_KEY`. Usar `wrangler secret put NOME --config apps/worker/wrangler.production.local.json` com o binário Wrangler do projeto e a conta verificada. Guardar referências à evidência de cada fonte separadamente das chaves e do texto da autorização. O importador automático fica desligado até o ciclo manual inicial ser medido. O workflow CI já existente faz apenas validação.
 
@@ -77,12 +77,14 @@ RUN=$(mktemp -d "$PWD/artifacts/release-controlled/final-XXXXXX")
 "$WRANGLER" deploy --dry-run --config "$PACK/worker.json"
 
 # Daqui em diante apenas após autorização e preflight.
-"$WRANGLER" d1 time-travel info entrevagas-rc1-control --config "$PACK/worker.json"
+PILOT_D1_NAME='<nome da base D1 de ensaio>'
+PILOT_PAGES_PROJECT='<nome do projeto Pages de ensaio>'
+"$WRANGLER" d1 time-travel info "$PILOT_D1_NAME" --config "$PACK/worker.json"
 "$WRANGLER" versions list --config "$PACK/worker.json"
 "$WRANGLER" d1 migrations apply DB --remote --config "$PACK/worker.json"
 "$WRANGLER" deploy --config "$PACK/worker.json"
 "$WRANGLER" secret put PUBLIC_CURSOR_SECRET --config "$PACK/worker.json"
-(cd "$PACK" && "$WRANGLER" pages deploy site --project-name=entrevagas-rc1-control --branch=controlled)
+(cd "$PACK" && "$WRANGLER" pages deploy site --project-name="$PILOT_PAGES_PROJECT" --branch=controlled)
 # Executar uma vez para cada fase, com revisão da quota e dos resultados entre comandos.
 # PHASE: initial-stage, initial-bootstrap, initial-publish, delta-stage, delta-publish.
 "$WRANGLER" d1 execute DB --remote --config "$PACK/worker.json" --file "$RUN/sql/$PHASE.sql" --json --yes
@@ -91,7 +93,7 @@ RUN=$(mktemp -d "$PWD/artifacts/release-controlled/final-XXXXXX")
 - Após `initial-publish`, correr uma vez [a sonda de 55 GET](../scripts/benchmark-worker-browser.mjs) no Firefox autenticado. Os lotes têm apenas URLs `example.invalid`. Medir p50/p95/p99/máximo de CPU e HTTP, erros, 1102 e leituras e escritas D1 por fase. Isolar o intervalo de cada rota nas métricas para evitar atribuir operações de carga aos GET. A sonda cobre fontes, a recusa dos totais fora do perímetro, primeira página de 75, continuação de 150, pesquisa, cache privada, listagem temporária desativada e recusa de exportação. Confirmar no navegador que as páginas não se repetem e que os filtros aplicam o âmbito esperado. As ofertas temporárias continuam desativadas no ensaio remoto para impedir pedidos a fontes. Verificar expiração, isolamento e ausência de persistência com as fixtures locais.
 - Executar o delta só depois de confirmar orçamento. A fixture altera cerca de 5% dos títulos e retira uma oferta. Confirmar o novo digest, retirada, contagens e estabilidade dos IDs. Comparar baseline e delta, incluindo custos de staging, merge, índices e agregados. Calibrar a projeção de um snapshot real com uma carga representativa em D1 local. Se o modelo deixar margem insuficiente, manter a fonte desligada ou rever a cadência sob autorização.
 - **GO técnico** exige Access sem bypass, Worker privado, zero escritas por GET, zero 1102, CPU máxima inferior a 10 ms e p99 desejado inferior a 7 ms, filtros e cursores estáveis, recuperação confirmada e projeção de 200 utilizadores/dia dentro dos tetos operacionais incluindo fontes e retiradas. **NO-GO** perante exposição, dados reais, custo adicional, falha de privacidade/frescura/restauro ou margem insuficiente. Com amostras curtas, o p99 é um indicador do máximo observado.
-- Restaurar o deployment Pages protegido anterior e a versão Worker compatível antes do D1. Executar `"$WRANGLER" d1 time-travel restore entrevagas-rc1-control --bookmark="$BOOKMARK" --config "$PACK/worker.json"` com o bookmark registado. Confirmar os registos originais, crons desligados, Access ativo em todos os endereços e ausência de custos adicionais. A quota já utilizada não é recuperada. Em produção, reaplicar retiradas confirmadas antes de reabrir após um rollback.
+- Restaurar o deployment Pages protegido anterior e a versão Worker compatível antes do D1. Executar `"$WRANGLER" d1 time-travel restore "$PILOT_D1_NAME" --bookmark="$BOOKMARK" --config "$PACK/worker.json"` com o bookmark registado. Confirmar os registos originais, crons desligados, Access ativo em todos os endereços e ausência de custos adicionais. A quota já utilizada não é recuperada. Em produção, reaplicar retiradas confirmadas antes de reabrir após um rollback.
 
 [Checklist de decisão](RELEASE_CHECKLIST.md) · [Retirada e privacidade](PRIVACY_OPERATIONS.md) · [Histórico Git e licenças](REPOSITORY_PUBLICATION.md)
 

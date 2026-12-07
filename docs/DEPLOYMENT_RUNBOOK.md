@@ -2,13 +2,13 @@
 
 Procedimento de **produção pública** preparado em 1 de dezembro de 2026. Para o piloto privado usar o [ensaio Cloudflare dedicado](CONTROLLED_TRIAL.md). A execução depende da aprovação do proprietário e da [lista de critérios](RELEASE_CHECKLIST.md).
 
-| Recurso                    | Nome pretendido                                                  |
-| -------------------------- | ---------------------------------------------------------------- |
-| Repositório GitHub público | EntreVagas, na conta do proprietário                             |
-| Cloudflare Pages           | entrevagas, endereço esperado https://entrevagas.app             |
-| Worker                     | entrevagas-catalog-production, privado por service binding Pages |
-| D1                         | entrevagas-catalog-production                                    |
-| Ambiente protegido GitHub  | catalog-production                                               |
+| Recurso                    | Nome pretendido                                            |
+| -------------------------- | ---------------------------------------------------------- |
+| Repositório GitHub público | EntreVagas, na conta do proprietário                       |
+| Cloudflare Pages           | entrevagas, endereço esperado https://entrevagas.app       |
+| Worker                     | Nome no registo privado; privado por service binding Pages |
+| D1                         | Nome no registo privado                                    |
+| Ambiente protegido GitHub  | catalog-production                                         |
 
 Confirmar a disponibilidade dos nomes, os planos gratuitos, a conta, o primeiro histórico a publicar e a aprovação da política de privacidade. O contacto oficial é `contacto@entrevagas.app`. Antes do primeiro push, usar `git status --short --ignored`, `git diff --cached --name-only` e, quando existir, verificar o histórico de commits. Excluir credenciais, .dev.vars, ambientes privados, configurações geradas, backups pessoais, exports, bases Wrangler, dumps e capturas locais. Usar o lockfile com `npm ci`. O desenvolvimento usa a base local.
 
@@ -28,7 +28,7 @@ Confirmar a disponibilidade dos nomes, os planos gratuitos, a conta, o primeiro 
 
     npm ci
     npm exec -w @entrevagas/worker -- wrangler whoami
-    npm exec -w @entrevagas/worker -- wrangler d1 create entrevagas-catalog-production
+    npm exec -w @entrevagas/worker -- wrangler d1 create "<nome do D1 de produção>"
 
 Definir `ENTREVAGAS_PRODUCTION_D1_ID` com o UUID devolvido. Definir `ENTREVAGAS_RATE_LIMIT_NAMESPACE` com um número único na conta para ativar a limitação aproximada de 60 pedidos por minuto, por IP e localização Cloudflare. O gerador exclui o ficheiro gerado do Git e protege um ficheiro local já existente.
 

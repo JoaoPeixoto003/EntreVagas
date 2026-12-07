@@ -35,22 +35,24 @@ unset CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL CLOUDFLARE_ACCOUN
 ./node_modules/.bin/wrangler whoami
 ```
 
-A tentativa de reserva de `entrevagas.pages.dev` é independente do piloto. Após confirmar a conta Free, tentar criar um projeto Pages vazio com o nome `entrevagas` e a branch de produção `sealed`. Manter esse projeto sem deploys ou dados. Uma falha de resolução DNS não comprova disponibilidade para reserva. Caso o nome esteja ocupado, registar o resultado e manter o ensaio no endereço dedicado aprovado.
+A tentativa de reserva do endereço Pages do projeto é independente do piloto. Após confirmar a conta Free, tentar criar um projeto Pages vazio com o nome aprovado e a branch de produção `sealed`. Manter esse projeto sem deploys ou dados. Uma falha de resolução DNS não comprova disponibilidade para reserva. Caso o nome esteja ocupado, registar o resultado e manter o ensaio no endereço dedicado aprovado.
 
 1. Confirmar que está selecionada a conta **dedicada ao EntreVagas**, com Workers, D1, Pages e Zero Trust nos planos gratuitos e margem disponível. O nome Pages tem de estar disponível. Se o nome estiver ocupado, a conta for partilhada com Cuppio, algum recurso homónimo já existir, ou o painel pedir plano pago, parar e voltar ao proprietário. Usar login com permissões para esta conta. Manter a produção e outras contas fora da operação. No painel autorizado, registar termos e DPA aplicáveis, regiões, subprocessadores, garantias de transferência e configuração de conservação. A identidade Access e o IP do participante são tratados mesmo num piloto de ofertas sintéticas. [Verificação de papéis e transferências](PRIVACY_OPERATIONS.md#papéis-e-transferências-internacionais)
 2. Criar os recursos dedicados e anotar o UUID de D1.
 
 ```bash
 WRANGLER="$PWD/node_modules/.bin/wrangler"
+PILOT_D1_NAME='<nome da base D1 de ensaio>'
+PILOT_PAGES_PROJECT='<nome do projeto Pages de ensaio>'
 export CLOUDFLARE_ACCOUNT_ID='<ID-da-conta-dedicada-aprovada>'
 "$WRANGLER" whoami
-"$WRANGLER" d1 create entrevagas-rc1-control --jurisdiction=eu
-"$WRANGLER" pages project create entrevagas-rc1-control --production-branch sealed --force
+"$WRANGLER" d1 create "$PILOT_D1_NAME" --jurisdiction=eu
+"$WRANGLER" pages project create "$PILOT_PAGES_PROJECT" --production-branch sealed --force
 ```
 
 Com o Wrangler 4.169.1, `--force` abre o fluxo Pages clássico na criação e evita a delegação automática para Workers. O upload de um projeto Pages existente dispensa essa opção.
 
-3. No Pages **Settings → General**, ativar Access para todos os previews. Para proteger também o endereço raiz `entrevagas-rc1-control.pages.dev`, seguir o procedimento oficial de criação de duas aplicações Access, uma para a raiz e outra para o wildcard dos previews. Confirmar os dois endereços e políticas no painel. Limitar a política Allow ao email aprovado com um provedor de identidade aprovado pelo proprietário. Usar sessão curta e confirmar a revogação. Em **Settings → Runtime → Fail open / closed**, selecionar **Fail closed antes do primeiro upload**. Confirmar a branch de produção `sealed` sem deploy, sem domínio próprio e sem ligação ao Git. Se algum destes controlos estiver indisponível, interromper. Antes da autenticação, informar o participante sobre a finalidade, email, dados de ligação, Cloudflare, conservação, transferências e contacto para exercer direitos. Verificar os prazos do plano no painel. Evitar exportações de logs, cabeçalhos e tokens. [Proteção do endereço raiz](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain) · [Proteção de previews](https://developers.cloudflare.com/pages/configuration/preview-deployments/) · [Fail closed](https://developers.cloudflare.com/pages/functions/routing/#fail-open--closed)
+3. No Pages **Settings → General**, ativar Access para todos os previews. Para proteger também o endereço raiz do projeto de ensaio indicado no registo privado, seguir o procedimento oficial de criação de duas aplicações Access, uma para a raiz e outra para o wildcard dos previews. Confirmar os dois endereços e políticas no painel. Limitar a política Allow ao email aprovado com um provedor de identidade aprovado pelo proprietário. Usar sessão curta e confirmar a revogação. Em **Settings → Runtime → Fail open / closed**, selecionar **Fail closed antes do primeiro upload**. Confirmar a branch de produção `sealed` sem deploy, sem domínio próprio e sem ligação ao Git. Se algum destes controlos estiver indisponível, interromper. Antes da autenticação, informar o participante sobre a finalidade, email, dados de ligação, Cloudflare, conservação, transferências e contacto para exercer direitos. Verificar os prazos do plano no painel. Evitar exportações de logs, cabeçalhos e tokens. [Proteção do endereço raiz](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain) · [Proteção de previews](https://developers.cloudflare.com/pages/configuration/preview-deployments/) · [Fail closed](https://developers.cloudflare.com/pages/functions/routing/#fail-open--closed)
 4. Obter no painel Zero Trust a audiência **da aplicação de preview**, o URL da equipa e selecionar um namespace numérico livre na conta. Configurar as variáveis localmente, fora do Git. O JWKS é público e fixa as chaves durante a janela do ensaio. Se a Cloudflare rodar as chaves, atualizar o ficheiro e recriar a configuração mediante o mesmo perímetro aprovado. Os tokens de sessão ficam no navegador do participante.
 
 ```bash
@@ -69,7 +71,7 @@ PACK=$(node scripts/prepare-controlled.mjs --configure-remote)
 "$WRANGLER" deploy --dry-run --config "$PACK/worker.json"
 "$WRANGLER" deploy --config "$PACK/worker.json"
 (cd "$PACK" && "$WRANGLER" pages deploy site \
-  --project-name=entrevagas-rc1-control --branch=controlled)
+  --project-name="$PILOT_PAGES_PROJECT" --branch=controlled)
 ```
 
 5. Verificar no painel do Worker que **Domains & Routes** está vazio e que o acesso `workers.dev` e por versões está desativado. Confirmar no Pages que a aplicação Access cobre o endereço da branch **e o endereço com hash do deploy**. Testar em sessão anónima e com conta fora da lista, para ambos os endereços, a raiz do projeto e quaisquer endereços Worker disponibilizados pela conta. Testar `/`, `/index.html`, um JS real em `/assets/`, `/privacidade`, `/api/health`, `/api/jobs?view=index&limit=2` e `/_worker.js`. Aceitar desafio Access ou recusa, sem corpos HTML da aplicação, recursos ou JSON de catálogo. Suspender o ensaio perante qualquer exposição. Verificar com a conta aprovada que o frontend abre, a API responde no mesmo host, `Cache-Control` contém `private, no-store`, `POST /api/jobs` é recusado e pedidos de catálogo não transportam dados do espaço local. [Deploy direto](https://developers.cloudflare.com/pages/get-started/direct-upload/) · [Configuração Pages](https://developers.cloudflare.com/pages/functions/wrangler-configuration/)
@@ -81,7 +83,7 @@ Gerar o lote inicial imediatamente antes da execução. Aos três minutos a vaga
 ```bash
 ./node_modules/.bin/tsx scripts/prepare-controlled-fixture.ts initial > "$PACK/initial.sql"
 "$WRANGLER" d1 execute DB --remote --config "$PACK/worker.json" --file "$PACK/initial.sql"
-"$WRANGLER" d1 time-travel info entrevagas-rc1-control --config "$PACK/worker.json"
+"$WRANGLER" d1 time-travel info "$PILOT_D1_NAME" --config "$PACK/worker.json"
 
 ./node_modules/.bin/tsx scripts/prepare-controlled-fixture.ts incomplete > "$PACK/incomplete.sql"
 "$WRANGLER" d1 execute DB --remote --config "$PACK/worker.json" --file "$PACK/incomplete.sql"
@@ -97,7 +99,7 @@ No navegador autenticado, confirmar `ensaio1, ensaio2` após o inicial, preserva
 Para ensaiar o rollback, suspender os testes e escrituras, confirmar o nome do D1 e restaurar o bookmark do lote inicial. Guardar também o bookmark imediatamente anterior ao restauro. Após o restauro `ensaio1` pode continuar expirado no relógio real. Confirmar o conteúdo restaurado em D1 e a filtragem pela data na API. Se for preciso reverter o código, reenviar apenas o artefacto privado verificado para a branch `controlled`, preservando Access e Fail closed. Revogar a sessão e retirar o acesso do participante no final. Qualquer eliminação de recursos necessita de confirmação própria.
 
 ```bash
-"$WRANGLER" d1 time-travel restore entrevagas-rc1-control \
+"$WRANGLER" d1 time-travel restore "$PILOT_D1_NAME" \
   --bookmark='<bookmark-do-snapshot-inicial>' --config "$PACK/worker.json"
 "$WRANGLER" d1 execute DB --remote --config "$PACK/worker.json" \
   --command="SELECT job_id,status FROM job_sources ORDER BY job_id"
@@ -113,14 +115,7 @@ Guardar evidência local da matriz anónimo/autorizado, nomes e configurações 
 
 ## Registo da execução remota
 
-| Recurso            | Resultado                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Git                | Commit local `6db1e92` sob a tag `pilot/v1.0.0-rc.1-baseline`.                                                                                                                                                                                                                                                                                                           |
-| D1                 | `entrevagas-rc1-control`, UUID `c5fab2fc-d506-4fe9-b7fb-d82b542134a7`, jurisdição UE e região EEUR. Sete migrações aplicadas.                                                                                                                                                                                                                                            |
-| Worker             | `entrevagas-rc1-control-catalog`, versão `793f7256-01e3-497f-b7fa-7d2e7bd742e9`. A API Cloudflare confirmou `enabled=false`, `previews_enabled=false` e nenhum domínio personalizado. O Wrangler indicou zero alvos publicados. O artefacto não inclui Cron, credenciais de fontes nem Bons Empregos ativo.                                                              |
-| Pages de ensaio    | `https://entrevagas-rc1-control.pages.dev` com raiz `sealed` sem deploy. O alias `https://controlled.entrevagas-rc1-control.pages.dev` e o preview `https://bf94af2f.entrevagas-rc1-control.pages.dev` apontam para o deploy `bf94af2f-9fac-4694-99e3-a0d3ef30223d`. Fail closed confirmado nos dois ambientes. A configuração preview liga `CATALOG` ao Worker privado. |
-| Endereço reservado | `https://entrevagas.pages.dev`, projeto independente `entrevagas` criado vazio, branch de produção `sealed`.                                                                                                                                                                                                                                                             |
-| Custos e perímetro | A API registou o Teams Free do Zero Trust a 0 USD. A capacidade declarada é de 50 utilizadores. Recursos restritos à conta EntreVagas Free. Não houve ativação de serviços pagos nem alteração ao Cuppio.                                                                                                                                                                |
+O piloto utilizou D1 dedicado em jurisdição UE, um Worker privado e Pages protegido por Access. O registo local privado conserva os nomes, endereços, identificadores e versões dos recursos. A validação registou Zero Trust Free, catálogo sintético e ausência de custos adicionais.
 
 O catálogo permaneceu exclusivamente sintético. No D1 remoto, o lote inicial mostrou `ensaio1` e `ensaio2`. Um lote incompleto foi rejeitado e preservou ambos. Após o prazo real, a consulta filtrada devolveu apenas `ensaio2`. O refresh passou a devolver `ensaio2` e `ensaio3`, com identidade estável, e a repetição do lote foi rejeitada. O D1 Time Travel restaurou o bookmark inicial. Os dois registos iniciais voltaram à base e `ensaio1` manteve-se expirado. Após ativar Access e publicar o preview, 21 pedidos sem sessão à raiz, ao alias e ao endereço com hash devolveram 302 para o login Access. A matriz incluiu HTML, assets, API e o caminho do bundle interno. Um cabeçalho com JWT inválido também foi encaminhado para o login. Os bloqueios de publicação do catálogo real continuam na [checklist](RELEASE_CHECKLIST.md).
 
@@ -140,7 +135,7 @@ Em 2 de dezembro, seis pedidos anónimos de verificação à raiz, ao alias e ao
 
 ### Teste autenticado pelo proprietário
 
-Abre o [preview protegido](https://controlled.entrevagas-rc1-control.pages.dev/) no navegador habitual. Após o login, executa este teste na consola da página e partilha apenas o JSON de resultado. O teste lê estados HTTP, cache e IDs sintéticos.
+Abre o preview protegido indicado no registo privado no navegador habitual. Após o login, executa este teste na consola da página e partilha apenas o JSON de resultado. O teste lê estados HTTP, cache e IDs sintéticos.
 
 ```js
 (async () => {
